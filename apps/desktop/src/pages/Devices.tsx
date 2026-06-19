@@ -1,20 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { invoke } from "@tauri-apps/api/core";
-import { Search, Filter, Monitor, Smartphone, Tv, Router, Camera, Printer, Gamepad2, Server, HardDrive, HelpCircle } from "lucide-react";
-
-interface Device {
-  ip: string;
-  mac: string | null;
-  hostname: string | null;
-  vendor: string | null;
-  device_type: string;
-  os_guess: string | null;
-  open_ports: any[];
-  status: string;
-  rtt_ms: number | null;
-  is_gateway: boolean;
-}
+import { useScan } from "../context/ScanContext";
+import { Search, Monitor, Smartphone, Tv, Router, Camera, Printer, Gamepad2, Server, HardDrive, HelpCircle, AlertCircle } from "lucide-react";
 
 function getDeviceIcon(type: string) {
   switch (type) {
@@ -35,26 +22,8 @@ function getDeviceIcon(type: string) {
 
 export default function Devices() {
   const navigate = useNavigate();
-  const [devices, setDevices] = useState<Device[]>([]);
+  const { devices, scanning, error, startScan, clearError } = useScan();
   const [searchQuery, setSearchQuery] = useState("");
-  const [scanning, setScanning] = useState(false);
-
-  async function startScan() {
-    setScanning(true);
-    try {
-      const interfaces = await invoke<any[]>("get_interfaces");
-      if (interfaces.length > 0) {
-        const results = await invoke<Device[]>("scan_network", {
-          interface: interfaces[0],
-        });
-        setDevices(results);
-      }
-    } catch (e) {
-      console.error("Scan failed:", e);
-    } finally {
-      setScanning(false);
-    }
-  }
 
   const filteredDevices = devices.filter((d) => {
     const q = searchQuery.toLowerCase();
@@ -68,7 +37,7 @@ export default function Devices() {
   return (
     <div className="devices-page">
       <header className="page-header">
-        <h2>Devices</h2>
+        <h2>Devices ({devices.length})</h2>
         <div className="header-actions">
           <div className="search-box">
             <Search size={16} />
@@ -85,11 +54,19 @@ export default function Devices() {
         </div>
       </header>
 
+      {error && (
+        <div className="error-banner">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+          <button className="error-dismiss" onClick={clearError}>×</button>
+        </div>
+      )}
+
       <div className="device-list">
         {filteredDevices.length === 0 ? (
           <div className="empty-state">
             <Monitor size={48} />
-            <p>No devices found. Start a network scan to discover devices.</p>
+            <p>{scanning ? "Scanning network..." : "No devices found. Start a network scan to discover devices."}</p>
           </div>
         ) : (
           filteredDevices.map((device) => (
@@ -103,6 +80,9 @@ export default function Devices() {
                 <div className="device-name">
                   {device.hostname || device.ip}
                   {device.is_gateway && <span className="badge gateway">Gateway</span>}
+                  {device.open_ports.length > 0 && (
+                    <span className="badge">{device.open_ports.length} ports</span>
+                  )}
                 </div>
                 <div className="device-meta">
                   <span className="mono">{device.ip}</span>

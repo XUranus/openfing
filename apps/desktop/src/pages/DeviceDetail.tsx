@@ -1,69 +1,67 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, Wifi, Globe, Shield, Cpu } from "lucide-react";
-
-interface Device {
-  ip: string;
-  mac: string | null;
-  hostname: string | null;
-  vendor: string | null;
-  device_type: string;
-  os_guess: string | null;
-  open_ports: Port[];
-  services: Service[];
-  status: string;
-  rtt_ms: number | null;
-  is_gateway: boolean;
-}
-
-interface Port {
-  number: number;
-  protocol: string;
-  state: string;
-  service: string | null;
-  banner: string | null;
-}
-
-interface Service {
-  name: string;
-  port: number;
-  protocol: string;
-  version: string | null;
-}
+import { useScan } from "../context/ScanContext";
+import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle } from "lucide-react";
+import type { Device } from "../types";
 
 export default function DeviceDetail() {
   const { ip } = useParams<{ ip: string }>();
   const navigate = useNavigate();
+  const { devices, scanHost } = useScan();
   const [device, setDevice] = useState<Device | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (ip) scanDevice(ip);
-  }, [ip]);
-
-  async function scanDevice(targetIp: string) {
-    setScanning(true);
-    try {
-      const interfaces = await invoke<any[]>("get_interfaces");
-      if (interfaces.length > 0) {
-        const result = await invoke<Device>("scan_host", {
-          interface: interfaces[0],
-          ip: targetIp,
-        });
-        setDevice(result);
-      }
-    } catch (e) {
-      console.error("Scan failed:", e);
-    } finally {
-      setScanning(false);
+    if (!ip) return;
+    // Check if device is already in the scan results
+    const existing = devices.find((d) => d.ip === ip);
+    if (existing) {
+      setDevice(existing);
     }
+    // Always do a fresh deep scan for full port info
+    doScan(ip);
+  }, [ip, devices]);
+
+  async function doScan(targetIp: string) {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await scanHost(targetIp);
+      setDevice(result);
+    } catch (e) {
+      setError(`Failed to scan ${targetIp}: ${e}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading && !device) {
+    return (
+      <div className="loading">
+        <Loader size={24} className="spin" />
+        <span>Scanning {ip}...</span>
+      </div>
+    );
+  }
+
+  if (error && !device) {
+    return (
+      <div className="error-state">
+        <AlertCircle size={48} />
+        <p>{error}</p>
+        <button className="btn btn-primary" onClick={() => ip && doScan(ip)}>Retry</button>
+        <button className="btn btn-back" onClick={() => navigate("/devices")}>
+          <ArrowLeft size={16} /> Back
+        </button>
+      </div>
+    );
   }
 
   if (!device) {
     return (
       <div className="loading">
-        {scanning ? "Scanning device..." : "Loading..."}
+        <span>Device not found</span>
       </div>
     );
   }
@@ -75,6 +73,7 @@ export default function DeviceDetail() {
           <ArrowLeft size={16} /> Back
         </button>
         <h2>{device.hostname || device.ip}</h2>
+        {loading && <Loader size={16} className="spin" />}
       </header>
 
       <div className="detail-grid">

@@ -1,53 +1,22 @@
-import { useState, useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { Wifi, Monitor, Shield, Activity } from "lucide-react";
-
-interface Device {
-  ip: string;
-  mac: string | null;
-  hostname: string | null;
-  vendor: string | null;
-  device_type: string;
-  status: string;
-}
-
-interface NetworkInfo {
-  interfaces: any[];
-  interface_count: number;
-}
+import { useEffect } from "react";
+import { useScan } from "../context/ScanContext";
+import { Wifi, Monitor, Shield, Activity, AlertCircle } from "lucide-react";
 
 export default function Dashboard() {
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const {
+    devices,
+    interfaces,
+    scanning,
+    error,
+    lastScanTime,
+    loadInterfaces,
+    startScan,
+    clearError,
+  } = useScan();
 
   useEffect(() => {
-    loadNetworkInfo();
-  }, []);
-
-  async function loadNetworkInfo() {
-    try {
-      const info = await invoke<NetworkInfo>("get_network_info");
-      setNetworkInfo(info);
-    } catch (e) {
-      console.error("Failed to get network info:", e);
-    }
-  }
-
-  async function startScan() {
-    if (!networkInfo?.interfaces?.length) return;
-    setScanning(true);
-    try {
-      const results = await invoke<Device[]>("scan_network", {
-        interface: networkInfo.interfaces[0],
-      });
-      setDevices(results);
-    } catch (e) {
-      console.error("Scan failed:", e);
-    } finally {
-      setScanning(false);
-    }
-  }
+    loadInterfaces();
+  }, [loadInterfaces]);
 
   const onlineDevices = devices.filter((d) => d.status === "online").length;
 
@@ -55,14 +24,29 @@ export default function Dashboard() {
     <div className="dashboard">
       <header className="page-header">
         <h2>Dashboard</h2>
-        <button
-          className="btn btn-primary"
-          onClick={startScan}
-          disabled={scanning}
-        >
-          {scanning ? "Scanning..." : "Scan Network"}
-        </button>
+        <div className="header-actions">
+          {interfaces.length > 0 && (
+            <select className="iface-select">
+              {interfaces.map((iface) => (
+                <option key={iface.ip} value={iface.ip}>
+                  {iface.name} ({iface.ip})
+                </option>
+              ))}
+            </select>
+          )}
+          <button className="btn btn-primary" onClick={startScan} disabled={scanning || interfaces.length === 0}>
+            {scanning ? "Scanning..." : "Scan Network"}
+          </button>
+        </div>
       </header>
+
+      {error && (
+        <div className="error-banner">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+          <button className="error-dismiss" onClick={clearError}>×</button>
+        </div>
+      )}
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -99,13 +83,17 @@ export default function Dashboard() {
             <Activity size={24} />
           </div>
           <div className="stat-info">
-            <span className="stat-value">
-              {networkInfo?.interfaces?.length || 0}
-            </span>
+            <span className="stat-value">{interfaces.length}</span>
             <span className="stat-label">Interfaces</span>
           </div>
         </div>
       </div>
+
+      {lastScanTime && (
+        <div className="scan-info">
+          Last scan: {lastScanTime.toLocaleTimeString()}
+        </div>
+      )}
 
       <div className="recent-devices">
         <h3>Recent Devices</h3>
@@ -121,6 +109,7 @@ export default function Dashboard() {
                 <th>Hostname</th>
                 <th>Vendor</th>
                 <th>Type</th>
+                <th>Ports</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -133,6 +122,7 @@ export default function Dashboard() {
                   <td>
                     <span className="badge">{device.device_type}</span>
                   </td>
+                  <td>{device.open_ports.length > 0 ? device.open_ports.length : "-"}</td>
                   <td>
                     <span className={`status ${device.status}`}>
                       {device.status}
