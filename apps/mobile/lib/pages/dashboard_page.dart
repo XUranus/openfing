@@ -1,116 +1,128 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../services/scanner_service.dart';
+import 'package:provider/provider.dart';
+import '../providers/scan_provider.dart';
 
-class DashboardPage extends StatefulWidget {
+class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
 
   @override
-  State<DashboardPage> createState() => _DashboardPageState();
-}
-
-class _DashboardPageState extends State<DashboardPage> {
-  final _scanner = ScannerService();
-  List<Device> _devices = [];
-  bool _scanning = false;
-
-  Future<void> _startScan() async {
-    setState(() => _scanning = true);
-    try {
-      final devices = await _scanner.scanNetwork();
-      setState(() => _devices = devices);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Scan failed: $e')),
-        );
-      }
-    } finally {
-      setState(() => _scanning = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final online = _devices.where((d) => d.status == 'online').length;
-
     return Scaffold(
       appBar: AppBar(title: const Text('OpenFing')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Stats cards
-          Row(
+      body: Consumer<ScanProvider>(
+        builder: (context, scan, _) {
+          return ListView(
+            padding: const EdgeInsets.all(16),
             children: [
-              Expanded(child: _StatCard('Total Devices', '${_devices.length}', Icons.devices, Colors.blue)),
-              const SizedBox(width: 12),
-              Expanded(child: _StatCard('Online', '$online', Icons.wifi, Colors.green)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _StatCard('Unknown', '${_devices.where((d) => d.vendor == null).length}', Icons.help_outline, Colors.orange)),
-              const SizedBox(width: 12),
-              Expanded(child: _StatCard('Gateways', '${_devices.where((d) => d.isGateway).length}', Icons.router, Colors.purple)),
-            ],
-          ),
-          const SizedBox(height: 24),
+              // Stats cards
+              Row(
+                children: [
+                  Expanded(child: _StatCard('Total Devices', '${scan.devices.length}', Icons.devices, Colors.blue)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _StatCard('Online', '${scan.onlineDevices.length}', Icons.wifi, Colors.green)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: _StatCard('Unknown', '${scan.unknownDevices.length}', Icons.help_outline, Colors.orange)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _StatCard('Gateways', '${scan.gateways.length}', Icons.router, Colors.purple)),
+                ],
+              ),
+              const SizedBox(height: 24),
 
-          // Scan button
-          FilledButton.icon(
-            onPressed: _scanning ? null : _startScan,
-            icon: _scanning
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.radar),
-            label: Text(_scanning ? 'Scanning...' : 'Scan Network'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          // Device list
-          if (_devices.isNotEmpty) ...[
-            Text('Devices', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ..._devices.take(10).map((d) => Card(
-              child: ListTile(
-                leading: Icon(_getDeviceIcon(d.deviceType), color: Theme.of(context).colorScheme.primary),
-                title: Text(d.hostname ?? d.ip),
-                subtitle: Text('${d.ip}${d.vendor != null ? ' • ${d.vendor}' : ''}'),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              // Error banner
+              if (scan.error != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: d.status == 'online' ? Colors.green.withOpacity(0.15) : Colors.red.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(4),
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.withOpacity(0.3)),
                   ),
-                  child: Text(d.status, style: TextStyle(
-                    color: d.status == 'online' ? Colors.green : Colors.red,
-                    fontSize: 12,
-                  )),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: Colors.red, size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(scan.error!, style: const TextStyle(color: Colors.red, fontSize: 13))),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: scan.clearError,
+                      ),
+                    ],
+                  ),
                 ),
-                onTap: () => context.push('/devices/${d.ip}'),
+                const SizedBox(height: 16),
+              ],
+
+              // Scan button
+              FilledButton.icon(
+                onPressed: scan.scanning ? null : scan.startScan,
+                icon: scan.scanning
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.radar),
+                label: Text(scan.scanning ? 'Scanning...' : 'Scan Network'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                ),
               ),
-            )),
-          ] else if (!_scanning) ...[
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(48),
-                child: Column(
-                  children: [
-                    Icon(Icons.wifi_find, size: 64, color: Colors.grey[600]),
-                    const SizedBox(height: 16),
-                    Text('Tap "Scan Network" to discover devices',
-                      style: TextStyle(color: Colors.grey[500]),
-                      textAlign: TextAlign.center,
+
+              // Last scan time
+              if (scan.lastScanTime != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Last scan: ${scan.lastScanTime!.hour.toString().padLeft(2, '0')}:${scan.lastScanTime!.minute.toString().padLeft(2, '0')}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 24),
+
+              // Device list
+              if (scan.devices.isNotEmpty) ...[
+                Text('Devices', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                ...scan.devices.take(10).map((d) => Card(
+                  child: ListTile(
+                    leading: Icon(_getDeviceIcon(d.deviceType), color: Theme.of(context).colorScheme.primary),
+                    title: Text(d.hostname ?? d.ip),
+                    subtitle: Text('${d.ip}${d.vendor != null ? ' • ${d.vendor}' : ''}'),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: d.status == 'online' ? Colors.green.withOpacity(0.15) : Colors.red.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(d.status, style: TextStyle(
+                        color: d.status == 'online' ? Colors.green : Colors.red,
+                        fontSize: 12,
+                      )),
                     ),
-                  ],
+                    onTap: () => context.push('/devices/${d.ip}'),
+                  ),
+                )),
+              ] else if (!scan.scanning) ...[
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(48),
+                    child: Column(
+                      children: [
+                        Icon(Icons.wifi_find, size: 64, color: Colors.grey[600]),
+                        const SizedBox(height: 16),
+                        Text('Tap "Scan Network" to discover devices',
+                          style: TextStyle(color: Colors.grey[500]),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ],
+              ],
+            ],
+          );
+        },
       ),
     );
   }

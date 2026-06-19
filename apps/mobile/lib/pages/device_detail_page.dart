@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../services/scanner_service.dart';
+import 'package:provider/provider.dart';
+import '../models/device.dart';
+import '../providers/scan_provider.dart';
 
 class DeviceDetailPage extends StatefulWidget {
   final String ip;
@@ -10,27 +12,33 @@ class DeviceDetailPage extends StatefulWidget {
 }
 
 class _DeviceDetailPageState extends State<DeviceDetailPage> {
-  final _scanner = ScannerService();
   Device? _device;
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _loadDevice();
+    // Check if device is already in the shared list
+    final scan = context.read<ScanProvider>();
+    final existing = scan.devices.where((d) => d.ip == widget.ip).firstOrNull;
+    if (existing != null) {
+      _device = existing;
+    }
+    _doScan();
   }
 
-  Future<void> _loadDevice() async {
-    setState(() => _loading = true);
+  Future<void> _doScan() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final device = await _scanner.scanHost(widget.ip);
+      final scan = context.read<ScanProvider>();
+      final device = await scan.scanHost(widget.ip);
       setState(() => _device = device);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e')),
-        );
-      }
+      setState(() => _error = 'Failed: $e');
     } finally {
       setState(() => _loading = false);
     }
@@ -38,10 +46,28 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
+    if (_loading && _device == null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.ip)),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_error != null && _device == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.ip)),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              const SizedBox(height: 16),
+              Text(_error!, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: _doScan, child: const Text('Retry')),
+            ],
+          ),
+        ),
       );
     }
 
@@ -57,7 +83,11 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       appBar: AppBar(
         title: Text(d.hostname ?? d.ip),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadDevice),
+          if (_loading) const Padding(
+            padding: EdgeInsets.all(16),
+            child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _doScan),
         ],
       ),
       body: ListView(
@@ -136,6 +166,33 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                         ),
                         child: Text(p.state, style: const TextStyle(color: Colors.green, fontSize: 11)),
                       ),
+                    )),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
+          // Services
+          if (d.services.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(Icons.miscellaneous_services, size: 16, color: Theme.of(context).colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Text('Services (${d.services.length})', style: Theme.of(context).textTheme.titleSmall),
+                    ]),
+                    const Divider(),
+                    ...d.services.map((s) => ListTile(
+                      dense: true,
+                      title: Text(s.name),
+                      subtitle: Text('${s.port}/${s.protocol}'),
+                      trailing: s.version != null ? Text(s.version!, style: TextStyle(color: Colors.grey[500], fontSize: 12)) : null,
                     )),
                   ],
                 ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../services/scanner_service.dart';
+import 'package:provider/provider.dart';
+import '../models/device.dart';
+import '../providers/scan_provider.dart';
 
 class SpeedTestPage extends StatefulWidget {
   const SpeedTestPage({super.key});
@@ -9,7 +11,6 @@ class SpeedTestPage extends StatefulWidget {
 }
 
 class _SpeedTestPageState extends State<SpeedTestPage> {
-  final _scanner = ScannerService();
   SpeedTestResult? _result;
   bool _testing = false;
 
@@ -19,7 +20,8 @@ class _SpeedTestPageState extends State<SpeedTestPage> {
       _result = null;
     });
     try {
-      final result = await _scanner.speedTest();
+      final scan = context.read<ScanProvider>();
+      final result = await scan.speedTest();
       setState(() => _result = result);
     } catch (e) {
       if (mounted) {
