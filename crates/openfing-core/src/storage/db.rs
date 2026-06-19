@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::scanner::port;
 use anyhow::Result;
 use rusqlite::{params, Connection};
 use std::path::Path;
@@ -155,43 +156,83 @@ impl Database {
         Ok(())
     }
 
-    /// Get all known devices
+    /// Get all known devices with their ports
     pub fn get_all_devices(&self) -> Result<Vec<Device>> {
         let mut stmt = self.conn.prepare(
-            "SELECT ip, mac, hostname, vendor, device_type, os_guess, status,
+            "SELECT id, ip, mac, hostname, vendor, device_type, os_guess, status,
                     first_seen, last_seen, rtt_ms, is_gateway, is_local
              FROM devices ORDER BY last_seen DESC",
         )?;
 
+        // Load devices with their DB IDs
+        let _device_ids: Vec<i64> = Vec::new();
         let rows = stmt.query_map([], |row| {
-            let ip_str: String = row.get(0)?;
-            let mac_str: Option<String> = row.get(1)?;
-            let type_str: String = row.get(4)?;
-            let status_str: String = row.get(6)?;
-            let first_seen_secs: u64 = row.get(7)?;
-            let last_seen_secs: u64 = row.get(8)?;
+            let device_id: i64 = row.get(0)?;
+            let ip_str: String = row.get(1)?;
+            let mac_str: Option<String> = row.get(2)?;
+            let type_str: String = row.get(5)?;
+            let status_str: String = row.get(7)?;
+            let first_seen_secs: u64 = row.get(8)?;
+            let last_seen_secs: u64 = row.get(9)?;
 
-            Ok(Device {
-                ip: ip_str.parse().unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
-                mac: mac_str.map(|s| MacAddress::new(&s)),
-                hostname: row.get(2)?,
-                vendor: row.get(3)?,
-                device_type: parse_device_type(&type_str),
-                os_guess: row.get(5)?,
-                open_ports: vec![],
-                services: vec![],
-                status: parse_device_status(&status_str),
-                first_seen: UNIX_EPOCH + Duration::from_secs(first_seen_secs),
-                last_seen: UNIX_EPOCH + Duration::from_secs(last_seen_secs),
-                rtt_ms: row.get(9)?,
-                is_gateway: row.get::<_, i32>(10)? != 0,
-                is_local: row.get::<_, i32>(11)? != 0,
-            })
+            Ok((
+                device_id,
+                Device {
+                    ip: ip_str.parse().unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+                    mac: mac_str.map(|s| MacAddress::new(&s)),
+                    hostname: row.get(3)?,
+                    vendor: row.get(4)?,
+                    device_type: parse_device_type(&type_str),
+                    os_guess: row.get(6)?,
+                    open_ports: vec![],
+                    services: vec![],
+                    status: parse_device_status(&status_str),
+                    first_seen: UNIX_EPOCH + Duration::from_secs(first_seen_secs),
+                    last_seen: UNIX_EPOCH + Duration::from_secs(last_seen_secs),
+                    rtt_ms: row.get(10)?,
+                    is_gateway: row.get::<_, i32>(11)? != 0,
+                    is_local: row.get::<_, i32>(12)? != 0,
+                },
+            ))
         })?;
 
-        let devices = rows.collect::<Result<Vec<_>, _>>()?;
+        let mut pairs: Vec<(i64, Device)> = rows.collect::<Result<Vec<_>, _>>()?;
 
-        Ok(devices)
+        // Load all ports in one query
+        let mut port_stmt = self.conn.prepare(
+            "SELECT device_id, number, protocol, state, service, banner FROM ports",
+        )?;
+
+        let port_rows = port_stmt.query_map([], |row| {
+            let device_id: i64 = row.get(0)?;
+            let protocol_str: String = row.get(2)?;
+            let state_str: String = row.get(3)?;
+            Ok((
+                device_id,
+                Port {
+                    number: row.get::<_, u16>(1)?,
+                    protocol: parse_protocol(&protocol_str),
+                    state: parse_port_state(&state_str),
+                    service: row.get(4)?,
+                    banner: row.get(5)?,
+                },
+            ))
+        })?;
+
+        let ports: Vec<(i64, Port)> = port_rows.collect::<Result<Vec<_>, _>>()?;
+
+        // Group ports by device_id and assign to devices
+        for (device_id, device) in &mut pairs {
+            let device_ports: Vec<Port> = ports
+                .iter()
+                .filter(|(pid, _)| pid == device_id)
+                .map(|(_, p)| p.clone())
+                .collect();
+            device.services = port::identify_services(&device_ports);
+            device.open_ports = device_ports;
+        }
+
+        Ok(pairs.into_iter().map(|(_, d)| d).collect())
     }
 
     /// Record a scan in history
@@ -238,5 +279,23 @@ fn parse_device_status(s: &str) -> DeviceStatus {
         "online" => DeviceStatus::Online,
         "offline" => DeviceStatus::Offline,
         _ => DeviceStatus::Unknown,
+    }
+}
+
+fn parse_protocol(s: &str) -> Protocol {
+    match s {
+        "TCP" => Protocol::TCP,
+        "UDP" => Protocol::UDP,
+        _ => Protocol::TCP,
+    }
+}
+
+fn parse_port_state(s: &str) -> PortState {
+    match s {
+        "Open" => PortState::Open,
+        "Closed" => PortState::Closed,
+        "Filtered" => PortState::Filtered,
+        "OpenFiltered" => PortState::OpenFiltered,
+        _ => PortState::Open,
     }
 }
