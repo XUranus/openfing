@@ -15,6 +15,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .manage(scanner::ScannerState::default())
         .invoke_handler(tauri::generate_handler![
+            scanner::check_scan_permissions,
             scanner::get_interfaces,
             scanner::scan_network,
             scanner::scan_host,

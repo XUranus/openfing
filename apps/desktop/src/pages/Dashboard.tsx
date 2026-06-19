@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useScan } from "../context/ScanContext";
-import { Wifi, Monitor, Shield, Activity, AlertCircle } from "lucide-react";
+import { Wifi, Monitor, Shield, Activity, AlertCircle, ShieldAlert } from "lucide-react";
 
 export default function Dashboard() {
   const {
@@ -10,15 +10,18 @@ export default function Dashboard() {
     scanning,
     error,
     lastScanTime,
+    needsElevation,
     loadInterfaces,
     setSelectedInterface,
     startScan,
+    checkPermissions,
     clearError,
   } = useScan();
 
   useEffect(() => {
+    checkPermissions();
     loadInterfaces();
-  }, [loadInterfaces]);
+  }, [checkPermissions, loadInterfaces]);
 
   const onlineDevices = devices.filter((d) => d.status === "online").length;
 
@@ -48,6 +51,20 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {/* Permission warning banner */}
+      {needsElevation && (
+        <div className="permission-banner">
+          <ShieldAlert size={20} />
+          <div className="permission-info">
+            <strong>Elevated permissions required</strong>
+            <p>Network scanning needs raw socket access. Run this in your terminal, then restart the app:</p>
+            <code className="permission-cmd">{"sudo setcap cap_net_raw,cap_net_admin+ep $(which openfing-desktop 2>/dev/null || echo '/path/to/openfing-desktop')"}</code>
+            <p className="permission-hint">Or run the app with: <code>{"sudo -E cargo tauri dev"}</code></p>
+          </div>
+          <button className="error-dismiss" onClick={() => checkPermissions()}>×</button>
+        </div>
+      )}
 
       {error && (
         <div className="error-banner">

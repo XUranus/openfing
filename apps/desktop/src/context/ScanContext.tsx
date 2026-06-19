@@ -2,6 +2,11 @@ import { createContext, useContext, useState, useCallback, useRef, ReactNode } f
 import { invoke } from "@tauri-apps/api/core";
 import type { Device, NetworkInterface } from "../types";
 
+interface PermissionStatus {
+  has_permission: boolean;
+  needs_elevation: boolean;
+}
+
 interface ScanState {
   devices: Device[];
   interfaces: NetworkInterface[];
@@ -9,6 +14,8 @@ interface ScanState {
   scanning: boolean;
   error: string | null;
   lastScanTime: Date | null;
+  hasPermission: boolean;
+  needsElevation: boolean;
 }
 
 interface ScanContextType extends ScanState {
@@ -16,6 +23,7 @@ interface ScanContextType extends ScanState {
   setSelectedInterface: (iface: NetworkInterface | null) => void;
   startScan: () => Promise<void>;
   scanHost: (ip: string) => Promise<Device>;
+  checkPermissions: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -28,9 +36,22 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastScanTime, setLastScanTime] = useState<Date | null>(null);
+  const [hasPermission, setHasPermission] = useState(true);
+  const [needsElevation, setNeedsElevation] = useState(false);
 
   const selectedRef = useRef(selectedInterface);
   selectedRef.current = selectedInterface;
+
+  const checkPermissions = useCallback(async () => {
+    try {
+      const status = await invoke<PermissionStatus>("check_scan_permissions");
+      setHasPermission(status.has_permission);
+      setNeedsElevation(status.needs_elevation);
+    } catch {
+      // If check fails, assume we need elevation
+      setNeedsElevation(true);
+    }
+  }, []);
 
   const loadInterfaces = useCallback(async () => {
     try {
@@ -58,8 +79,16 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       });
       setDevices(results);
       setLastScanTime(new Date());
+      setHasPermission(true);
     } catch (e) {
-      setError(`Scan failed: ${e}`);
+      const msg = String(e);
+      if (msg.includes("Operation not permitted") || msg.includes("Permission denied")) {
+        setHasPermission(false);
+        setNeedsElevation(true);
+        setError("Scan requires elevated permissions. Click 'Grant Permissions' below.");
+      } else {
+        setError(`Scan failed: ${e}`);
+      }
     } finally {
       setScanning(false);
     }
@@ -73,7 +102,6 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       interface: selectedInterface,
       ip,
     });
-    // Update device in the list if it exists
     setDevices((prev) => {
       const idx = prev.findIndex((d) => d.ip === ip);
       if (idx >= 0) {
@@ -97,10 +125,13 @@ export function ScanProvider({ children }: { children: ReactNode }) {
         scanning,
         error,
         lastScanTime,
+        hasPermission,
+        needsElevation,
         loadInterfaces,
         setSelectedInterface,
         startScan,
         scanHost,
+        checkPermissions,
         clearError,
       }}
     >

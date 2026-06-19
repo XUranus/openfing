@@ -1,18 +1,44 @@
 use openfing_core::{model::*, scanner::Scanner, fingerprint, platform};
-use std::sync::Mutex;
 use tauri::State;
 
 /// Shared scanner state
 pub struct ScannerState {
-    pub last_results: Mutex<Vec<Device>>,
+    pub last_results: std::sync::Mutex<Vec<Device>>,
 }
 
 impl Default for ScannerState {
     fn default() -> Self {
         Self {
-            last_results: Mutex::new(Vec::new()),
+            last_results: std::sync::Mutex::new(Vec::new()),
         }
     }
+}
+
+/// Check if we have permission to create raw sockets (needed for ARP scan)
+#[tauri::command]
+pub fn check_scan_permissions() -> PermissionStatus {
+    #[cfg(target_os = "linux")]
+    {
+        // Try to create a raw socket
+        let result = unsafe { libc::socket(libc::AF_PACKET, libc::SOCK_RAW, libc::ETH_P_ALL.to_be()) };
+        if result >= 0 {
+            unsafe { libc::close(result); }
+            return PermissionStatus { has_permission: true, needs_elevation: false };
+        }
+        return PermissionStatus { has_permission: false, needs_elevation: true };
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        // macOS and Windows handle permissions differently
+        PermissionStatus { has_permission: true, needs_elevation: false }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct PermissionStatus {
+    pub has_permission: bool,
+    pub needs_elevation: bool,
 }
 
 #[tauri::command]
