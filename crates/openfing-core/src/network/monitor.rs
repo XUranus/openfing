@@ -1,8 +1,6 @@
 use crate::model::Device;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
-use std::sync::Arc;
-use tokio::sync::RwLock;
 use tracing::info;
 
 /// Network monitoring event
@@ -16,25 +14,24 @@ pub enum MonitorEvent {
 
 /// Network monitor that continuously watches for changes
 pub struct NetworkMonitor {
-    devices: Arc<RwLock<Vec<Device>>>,
+    devices: Vec<Device>,
     new_devices: Vec<Device>,
 }
 
 impl NetworkMonitor {
     pub fn new() -> Self {
         Self {
-            devices: Arc::new(RwLock::new(Vec::new())),
+            devices: Vec::new(),
             new_devices: Vec::new(),
         }
     }
 
     /// Update the device list and return any events
-    pub async fn update(&mut self, current_devices: Vec<Device>) -> Vec<MonitorEvent> {
+    pub fn update(&mut self, current_devices: Vec<Device>) -> Vec<MonitorEvent> {
         let mut events = Vec::new();
-        let mut stored = self.devices.write().await;
 
         // Check for devices that went offline
-        for old in stored.iter() {
+        for old in &self.devices {
             if !current_devices.iter().any(|d| d.ip == old.ip) {
                 events.push(MonitorEvent::DeviceOffline {
                     ip: old.ip,
@@ -45,7 +42,7 @@ impl NetworkMonitor {
 
         // Check for new devices
         for new in &current_devices {
-            if !stored.iter().any(|d| d.ip == new.ip) {
+            if !self.devices.iter().any(|d| d.ip == new.ip) {
                 events.push(MonitorEvent::NewDevice {
                     ip: new.ip,
                     mac: new.mac.as_ref().map(|m| m.to_string()),
@@ -57,7 +54,7 @@ impl NetworkMonitor {
 
         // Check for devices coming back online
         for new in &current_devices {
-            if let Some(old) = stored.iter().find(|d| d.ip == new.ip) {
+            if let Some(old) = self.devices.iter().find(|d| d.ip == new.ip) {
                 if old.status == crate::model::DeviceStatus::Offline
                     && new.status == crate::model::DeviceStatus::Online
                 {
@@ -70,7 +67,7 @@ impl NetworkMonitor {
         }
 
         // Update stored devices
-        *stored = current_devices;
+        self.devices = current_devices;
 
         if !events.is_empty() {
             info!("Network monitor: {} events detected", events.len());
