@@ -615,7 +615,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("34:13:E8", "Intel");
     m.insert("34:97:F6", "Intel");
     m.insert("38:BA:F8", "Intel");
-    m.insert("3C:22:FB", "Intel");
     m.insert("3C:97:0E", "Intel");
     m.insert("3C:F8:62", "Intel");
     m.insert("40:A6:D9", "Intel");
@@ -642,7 +641,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("74:E5:0B", "Intel");
     m.insert("74:E6:E2", "Intel");
     m.insert("78:0C:B8", "Intel");
-    m.insert("78:2B:46", "Intel");
     m.insert("78:92:9C", "Intel");
     m.insert("7C:5C:F8", "Intel");
     m.insert("7C:76:35", "Intel");
@@ -714,7 +712,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("28:18:78", "Microsoft");
     m.insert("2C:6E:85", "Microsoft");
     m.insert("30:59:B7", "Microsoft");
-    m.insert("34:97:F6", "Microsoft");
     m.insert("44:07:0B", "Microsoft");
     m.insert("58:82:A8", "Microsoft");
     m.insert("60:45:BD", "Microsoft");
@@ -728,7 +725,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     // Sony (PlayStation, TV)
     m.insert("00:04:1F", "Sony");
     m.insert("00:06:F6", "Sony");
-    m.insert("00:0A:95", "Sony");
     m.insert("00:0D:0F", "Sony");
     m.insert("00:0E:07", "Sony");
     m.insert("00:10:68", "Sony");
@@ -754,7 +750,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("24:21:AB", "Sony");
     m.insert("2C:62:89", "Sony");
     m.insert("30:F9:ED", "Sony");
-    m.insert("34:97:F6", "Sony");
     m.insert("38:EC:E4", "Sony");
     m.insert("40:78:6A", "Sony");
     m.insert("44:D4:37", "Sony");
@@ -767,8 +762,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("6C:0E:0D", "Sony");
     m.insert("70:9E:29", "Sony");
     m.insert("74:DE:2B", "Sony");
-    m.insert("78:C8:81", "Sony");
-    m.insert("78:BD:BC", "Sony");
     m.insert("7C:6D:62", "Sony");
     m.insert("84:00:D2", "Sony");
     m.insert("84:C7:EA", "Sony");
@@ -826,7 +819,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("34:E0:CF", "LG Electronics");
     m.insert("38:BC:01", "LG Electronics");
     m.insert("3C:0C:1E", "LG Electronics");
-    m.insert("40:78:6A", "LG Electronics");
     m.insert("40:F4:EC", "LG Electronics");
     m.insert("44:76:54", "LG Electronics");
     m.insert("48:59:29", "LG Electronics");
@@ -840,29 +832,24 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("70:97:56", "LG Electronics");
     m.insert("74:A7:8E", "LG Electronics");
     m.insert("78:5D:C8", "LG Electronics");
-    m.insert("78:F5:57", "LG Electronics");
     m.insert("7C:49:EB", "LG Electronics");
     m.insert("80:CE:AA", "LG Electronics");
     m.insert("84:CF:BF", "LG Electronics");
-    m.insert("88:C9:D0", "LG Electronics");
     m.insert("8C:3D:B1", "LG Electronics");
     m.insert("90:48:9A", "LG Electronics");
     m.insert("94:8B:C1", "LG Electronics");
     m.insert("98:D6:BB", "LG Electronics");
-    m.insert("9C:3A:AF", "LG Electronics");
     m.insert("A0:39:F7", "LG Electronics");
     m.insert("A0:91:69", "LG Electronics");
     m.insert("A4:23:05", "LG Electronics");
     m.insert("A8:23:FE", "LG Electronics");
     m.insert("AC:64:62", "LG Electronics");
     m.insert("B0:BE:76", "LG Electronics");
-    m.insert("B4:69:0F", "LG Electronics");
     m.insert("B8:7F:C0", "LG Electronics");
     m.insert("CC:2D:8C", "LG Electronics");
     m.insert("D0:13:FD", "LG Electronics");
     m.insert("D0:54:2D", "LG Electronics");
     m.insert("D4:F5:EF", "LG Electronics");
-    m.insert("E0:DB:10", "LG Electronics");
     m.insert("E4:F7:5B", "LG Electronics");
     m.insert("E8:5B:5B", "LG Electronics");
     m.insert("F0:1B:6C", "LG Electronics");
@@ -891,7 +878,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("D0:57:85", "Amazon");
     m.insert("D8:F7:10", "Amazon");
     m.insert("E8:6F:38", "Amazon");
-    m.insert("F0:27:2D", "Amazon");
     m.insert("F0:4F:7C", "Amazon");
     m.insert("F0:F0:A4", "Amazon");
     m.insert("FC:65:DE", "Amazon");
@@ -904,7 +890,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("30:FD:38", "Google");
     m.insert("3C:5A:B4", "Google");
     m.insert("40:4E:36", "Google");
-    m.insert("44:07:0B", "Google");
     m.insert("48:D7:05", "Google");
     m.insert("54:60:09", "Google");
     m.insert("5C:CF:7F", "Google");
@@ -916,8 +901,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("94:EB:2C", "Google");
     m.insert("A4:77:33", "Google");
     m.insert("D8:EB:46", "Google");
-    m.insert("E8:6F:38", "Google");
-    m.insert("F0:27:2D", "Google");
     m.insert("F4:F5:D8", "Google");
     m.insert("F8:8F:CA", "Google");
     m.insert("FC:55:DC", "Google");
@@ -931,7 +914,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("7C:BB:8A", "Nintendo");
     m.insert("8C:DC:D4", "Nintendo");
     m.insert("98:B6:E9", "Nintendo");
-    m.insert("B8:8A:EC", "Nintendo");
     m.insert("CC:FB:65", "Nintendo");
     m.insert("D8:6B:F7", "Nintendo");
     m.insert("E0:0C:7F", "Nintendo");
@@ -960,7 +942,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("00:21:9B", "Dell");
     m.insert("00:22:19", "Dell");
     m.insert("00:24:E8", "Dell");
-    m.insert("00:25:64", "Dell");
     m.insert("00:26:B9", "Dell");
     m.insert("14:18:77", "Dell");
     m.insert("14:9E:C1", "Dell");
@@ -997,15 +978,11 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("84:8F:69", "Dell");
     m.insert("88:6F:D4", "Dell");
     m.insert("98:90:96", "Dell");
-    m.insert("A4:1F:72", "Dell");
-    m.insert("A4:BA:DB", "Dell");
-    m.insert("AC:DE:48", "Dell");
     m.insert("B0:83:FE", "Dell");
     m.insert("B8:2A:72", "Dell");
     m.insert("BC:30:5B", "Dell");
     m.insert("C8:1F:66", "Dell");
     m.insert("D0:94:66", "Dell");
-    m.insert("D4:BE:D9", "Dell");
     m.insert("D4:AE:52", "Dell");
     m.insert("D8:9E:F3", "Dell");
     m.insert("DC:A6:32", "Dell");
@@ -1017,7 +994,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
 
     // Raspberry Pi
     m.insert("B8:27:EB", "Raspberry Pi");
-    m.insert("DC:A6:32", "Raspberry Pi");
     m.insert("E4:5F:01", "Raspberry Pi");
     m.insert("28:CD:C1", "Raspberry Pi");
 
@@ -1032,8 +1008,6 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     // Ring (Amazon)
     m.insert("0C:72:5C", "Ring");
     m.insert("2C:F4:1B", "Ring");
-    m.insert("40:CB:A8", "Ring");
-    m.insert("44:65:0D", "Ring");
     m.insert("8C:3F:B3", "Ring");
 
     // Roku
@@ -1074,19 +1048,16 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("00:15:60", "HP");
     m.insert("00:16:35", "HP");
     m.insert("00:17:08", "HP");
-    m.insert("00:17:A4", "HP");
     m.insert("00:18:71", "HP");
     m.insert("00:19:BB", "HP");
     m.insert("00:1A:4B", "HP");
     m.insert("00:1B:78", "HP");
     m.insert("00:1C:C4", "HP");
     m.insert("00:1E:0B", "HP");
-    m.insert("00:21:5A", "HP");
     m.insert("00:23:7D", "HP");
     m.insert("00:25:B3", "HP");
     m.insert("00:30:6E", "HP");
     m.insert("28:92:4A", "HP");
-    m.insert("2C:41:38", "HP");
     m.insert("2C:44:FD", "HP");
     m.insert("2C:59:E5", "HP");
     m.insert("30:E1:71", "HP");
@@ -1112,9 +1083,7 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("80:CE:62", "HP");
     m.insert("84:34:97", "HP");
     m.insert("88:51:FB", "HP");
-    m.insert("8C:DC:D4", "HP");
     m.insert("94:57:A5", "HP");
-    m.insert("98:E7:F4", "HP");
     m.insert("9C:8E:99", "HP");
     m.insert("9C:B6:54", "HP");
     m.insert("A0:1D:48", "HP");
@@ -1124,12 +1093,10 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("A8:60:B6", "HP");
     m.insert("AC:16:2D", "HP");
     m.insert("B0:5A:DA", "HP");
-    m.insert("B0:AA:77", "HP");
     m.insert("B4:39:D6", "HP");
     m.insert("B4:99:BA", "HP");
     m.insert("B4:B5:2F", "HP");
     m.insert("B8:83:03", "HP");
-    m.insert("BC:30:5B", "HP");
     m.insert("C0:91:34", "HP");
     m.insert("C4:34:6B", "HP");
     m.insert("C8:CB:B8", "HP");
