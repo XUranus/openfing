@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useScan } from "../context/ScanContext";
 import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle } from "lucide-react";
@@ -11,17 +11,21 @@ export default function DeviceDetail() {
   const [device, setDevice] = useState<Device | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scannedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!ip) return;
-    // Check if device is already in the scan results
+    // Seed from context if available
     const existing = devices.find((d) => d.ip === ip);
-    if (existing) {
+    if (existing && !device) {
       setDevice(existing);
     }
-    // Always do a fresh deep scan for full port info
-    doScan(ip);
-  }, [ip, devices]);
+    // Deep scan exactly once per IP
+    if (scannedRef.current !== ip) {
+      scannedRef.current = ip;
+      doScan(ip);
+    }
+  }, [ip]);
 
   async function doScan(targetIp: string) {
     setLoading(true);

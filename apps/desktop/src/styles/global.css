@@ -501,14 +501,6 @@ body {
   opacity: 0.5;
 }
 
-.loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: var(--text-secondary);
-}
-
 /* Search box */
 .search-box {
   display: flex;

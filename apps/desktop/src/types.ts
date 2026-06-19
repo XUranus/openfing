@@ -23,6 +23,7 @@ export interface Service {
   port: number;
   protocol: string;
   version: string | null;
+  extra_info: string | null;
 }
 
 export interface Device {

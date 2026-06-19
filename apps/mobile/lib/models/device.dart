@@ -29,12 +29,14 @@ class Service {
   final int port;
   final String protocol;
   final String? version;
+  final String? extraInfo;
 
   Service({
     required this.name,
     required this.port,
     required this.protocol,
     this.version,
+    this.extraInfo,
   });
 
   factory Service.fromJson(Map<String, dynamic> json) {
@@ -43,6 +45,7 @@ class Service {
       port: json['port'] as int,
       protocol: json['protocol'] as String,
       version: json['version'] as String?,
+      extraInfo: json['extra_info'] as String?,
     );
   }
 }
@@ -59,6 +62,7 @@ class Device {
   final String status;
   final double? rttMs;
   final bool isGateway;
+  final bool isLocal;
 
   Device({
     required this.ip,
@@ -72,6 +76,7 @@ class Device {
     this.status = 'unknown',
     this.rttMs,
     this.isGateway = false,
+    this.isLocal = false,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) {
@@ -93,6 +98,7 @@ class Device {
       status: json['status'] as String? ?? 'unknown',
       rttMs: (json['rtt_ms'] as num?)?.toDouble(),
       isGateway: json['is_gateway'] as bool? ?? false,
+      isLocal: json['is_local'] as bool? ?? false,
     );
   }
 }

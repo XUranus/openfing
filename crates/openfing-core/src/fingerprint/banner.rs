@@ -3,6 +3,9 @@ use crate::model::DeviceType;
 /// Classify device type from a banner string.
 /// Order matters: more specific checks come before general ones.
 pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
+    if banner.len() < 4 {
+        return None;
+    }
     let b = banner.to_lowercase();
 
     // Network equipment — check BEFORE "ios" to avoid misclassifying Cisco IOS

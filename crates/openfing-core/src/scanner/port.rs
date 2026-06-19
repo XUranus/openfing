@@ -95,7 +95,7 @@ async fn grab_banner(stream: &mut TcpStream) -> Option<String> {
         Ok(Ok(n)) if n > 0 => {
             let banner: String = String::from_utf8_lossy(&buf[..n])
                 .chars()
-                .filter(|c| c.is_ascii_graphic() || *c == ' ')
+                .filter(|c| c.is_ascii_graphic() || c.is_ascii_whitespace())
                 .take(512)
                 .collect();
             if !banner.is_empty() {

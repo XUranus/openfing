@@ -57,6 +57,15 @@ pub fn get_interfaces() -> Result<Vec<NetworkInterface>> {
         }
     }
 
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(Some(gw)) = windows::get_default_gateway() {
+            if let Some(iface) = interfaces.first_mut() {
+                iface.gateway = Some(gw);
+            }
+        }
+    }
+
     Ok(interfaces)
 }
 

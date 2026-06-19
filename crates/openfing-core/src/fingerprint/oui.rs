@@ -909,6 +909,8 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("00:04:4B", "NVIDIA");
     m.insert("00:0E:DC", "NVIDIA");
     m.insert("04:B4:FE", "NVIDIA");
+
+    // Nintendo
     m.insert("48:B0:2D", "Nintendo");
     m.insert("58:1F:AA", "Nintendo");
     m.insert("7C:BB:8A", "Nintendo");

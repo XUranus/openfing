@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Device, NetworkInterface } from "../types";
 
@@ -29,18 +29,21 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [lastScanTime, setLastScanTime] = useState<Date | null>(null);
 
+  const selectedRef = useRef(selectedInterface);
+  selectedRef.current = selectedInterface;
+
   const loadInterfaces = useCallback(async () => {
     try {
       const ifaces = await invoke<NetworkInterface[]>("get_interfaces");
       setInterfaces(ifaces);
-      if (ifaces.length > 0 && !selectedInterface) {
+      if (ifaces.length > 0 && !selectedRef.current) {
         setSelectedInterface(ifaces[0]);
       }
       setError(null);
     } catch (e) {
       setError(`Failed to load interfaces: ${e}`);
     }
-  }, [selectedInterface]);
+  }, []);
 
   const startScan = useCallback(async () => {
     if (!selectedInterface) {

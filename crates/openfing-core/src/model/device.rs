@@ -37,9 +37,10 @@ impl MacAddress {
         Self(s.to_uppercase().replace('-', ":"))
     }
 
-    /// Extract OUI prefix (first 3 octets) for vendor lookup
+    /// Extract OUI prefix (first 3 octets) for vendor lookup.
+    /// Requires "XX:XX:XX:XX:XX:XX" format (17 chars).
     pub fn oui(&self) -> Option<&str> {
-        if self.0.len() >= 8 {
+        if self.0.len() >= 17 {
             Some(&self.0[..8])
         } else {
             None

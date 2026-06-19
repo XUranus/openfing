@@ -9,6 +9,12 @@ use std::net::IpAddr;
 use std::os::raw::c_char;
 use std::path::Path;
 use std::ptr;
+use std::sync::LazyLock;
+
+/// Shared tokio runtime — created once, reused for all FFI calls
+static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Runtime::new().expect("Failed to create tokio runtime")
+});
 
 /// Initialize logging
 #[no_mangle]
@@ -50,13 +56,8 @@ pub extern "C" fn openfing_scan(interface_json: *const c_char) -> *mut c_char {
         Err(_) => return ptr::null_mut(),
     };
 
-    let rt = match tokio::runtime::Runtime::new() {
-        Ok(rt) => rt,
-        Err(_) => return ptr::null_mut(),
-    };
-
     let scanner = Scanner::new(interface);
-    match rt.block_on(scanner.full_scan()) {
+    match RUNTIME.block_on(scanner.full_scan()) {
         Ok(mut devices) => {
             fingerprint::fingerprint_all(&mut devices);
             match serde_json::to_string(&devices) {
@@ -102,13 +103,8 @@ pub extern "C" fn openfing_scan_host(
         Err(_) => return ptr::null_mut(),
     };
 
-    let rt = match tokio::runtime::Runtime::new() {
-        Ok(rt) => rt,
-        Err(_) => return ptr::null_mut(),
-    };
-
     let scanner = Scanner::new(interface);
-    match rt.block_on(scanner.scan_host(ip)) {
+    match RUNTIME.block_on(scanner.scan_host(ip)) {
         Ok(device) => match serde_json::to_string(&device) {
             Ok(json) => CString::new(json).unwrap().into_raw(),
             Err(_) => ptr::null_mut(),
@@ -120,12 +116,7 @@ pub extern "C" fn openfing_scan_host(
 /// Run a speed test, returns JSON result
 #[no_mangle]
 pub extern "C" fn openfing_speed_test() -> *mut c_char {
-    let rt = match tokio::runtime::Runtime::new() {
-        Ok(rt) => rt,
-        Err(_) => return ptr::null_mut(),
-    };
-
-    match rt.block_on(run_speed_test()) {
+    match RUNTIME.block_on(run_speed_test()) {
         Ok(result) => match serde_json::to_string(&result) {
             Ok(json) => CString::new(json).unwrap().into_raw(),
             Err(_) => ptr::null_mut(),

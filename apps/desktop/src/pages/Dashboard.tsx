@@ -6,10 +6,12 @@ export default function Dashboard() {
   const {
     devices,
     interfaces,
+    selectedInterface,
     scanning,
     error,
     lastScanTime,
     loadInterfaces,
+    setSelectedInterface,
     startScan,
     clearError,
   } = useScan();
@@ -26,7 +28,14 @@ export default function Dashboard() {
         <h2>Dashboard</h2>
         <div className="header-actions">
           {interfaces.length > 0 && (
-            <select className="iface-select">
+            <select
+              className="iface-select"
+              value={selectedInterface?.ip ?? ""}
+              onChange={(e) => {
+                const iface = interfaces.find((i) => i.ip === e.target.value);
+                setSelectedInterface(iface ?? null);
+              }}
+            >
               {interfaces.map((iface) => (
                 <option key={iface.ip} value={iface.ip}>
                   {iface.name} ({iface.ip})

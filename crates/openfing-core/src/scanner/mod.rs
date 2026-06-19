@@ -3,6 +3,7 @@ pub mod icmp;
 pub mod port;
 pub mod mdns;
 pub mod dns;
+pub mod security;
 
 use crate::model::*;
 use anyhow::Result;
@@ -53,6 +54,21 @@ impl Scanner {
             if device.hostname.is_none() {
                 if let Ok(name) = dns::reverse_lookup(device.ip).await {
                     device.hostname = Some(name);
+                }
+            }
+        }
+
+        // 4. mDNS service discovery — enrich existing devices
+        if let Ok(mdns_services) = mdns::discover_services().await {
+            for svc in &mdns_services {
+                if let Some(ip_str) = &svc.ip {
+                    if let Ok(ip) = ip_str.parse::<IpAddr>() {
+                        if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
+                            if device.hostname.is_none() {
+                                device.hostname = Some(svc.hostname.clone());
+                            }
+                        }
+                    }
                 }
             }
         }

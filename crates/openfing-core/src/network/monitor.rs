@@ -80,6 +80,11 @@ impl NetworkMonitor {
     pub fn new_devices(&self) -> &[Device] {
         &self.new_devices
     }
+
+    /// Drain and return all accumulated new devices
+    pub fn drain_new_devices(&mut self) -> Vec<Device> {
+        std::mem::take(&mut self.new_devices)
+    }
 }
 
 impl Default for NetworkMonitor {

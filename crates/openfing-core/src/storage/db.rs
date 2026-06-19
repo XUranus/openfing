@@ -82,8 +82,8 @@ impl Database {
     pub fn upsert_device(&self, device: &Device) -> Result<i64> {
         let ip_str = device.ip.to_string();
         let mac_str = device.mac.as_ref().map(|m| m.to_string());
-        let type_str = format!("{:?}", device.device_type).to_lowercase();
-        let status_str = format!("{:?}", device.status).to_lowercase();
+        let type_str = device_type_str(&device.device_type);
+        let status_str = device_status_str(&device.status);
         let first_seen = duration_since_epoch(device.first_seen);
         let last_seen = duration_since_epoch(device.last_seen);
 
@@ -119,7 +119,12 @@ impl Database {
             ],
         )?;
 
-        let device_id = self.conn.last_insert_rowid();
+        // Query the actual device ID (last_insert_rowid is unreliable on UPDATE)
+        let device_id: i64 = self.conn.query_row(
+            "SELECT id FROM devices WHERE ip = ?1",
+            params![ip_str],
+            |row| row.get(0),
+        )?;
 
         // Upsert ports
         for port in &device.open_ports {
@@ -135,8 +140,8 @@ impl Database {
                 params![
                     device_id,
                     port.number,
-                    format!("{:?}", port.protocol),
-                    format!("{:?}", port.state),
+                    protocol_str(&port.protocol),
+                    port_state_str(&port.state),
                     port.service,
                     port.banner,
                 ],
@@ -297,5 +302,47 @@ fn parse_port_state(s: &str) -> PortState {
         "Filtered" => PortState::Filtered,
         "OpenFiltered" => PortState::OpenFiltered,
         _ => PortState::Open,
+    }
+}
+
+fn device_type_str(dt: &DeviceType) -> &'static str {
+    match dt {
+        DeviceType::Router => "router",
+        DeviceType::Desktop => "desktop",
+        DeviceType::Laptop => "laptop",
+        DeviceType::Smartphone => "smartphone",
+        DeviceType::Tablet => "tablet",
+        DeviceType::SmartTV => "smarttv",
+        DeviceType::Printer => "printer",
+        DeviceType::IoT => "iot",
+        DeviceType::Camera => "camera",
+        DeviceType::GameConsole => "gameconsole",
+        DeviceType::Server => "server",
+        DeviceType::NetworkDevice => "networkdevice",
+        DeviceType::Unknown => "unknown",
+    }
+}
+
+fn device_status_str(ds: &DeviceStatus) -> &'static str {
+    match ds {
+        DeviceStatus::Online => "online",
+        DeviceStatus::Offline => "offline",
+        DeviceStatus::Unknown => "unknown",
+    }
+}
+
+fn protocol_str(p: &Protocol) -> &'static str {
+    match p {
+        Protocol::TCP => "TCP",
+        Protocol::UDP => "UDP",
+    }
+}
+
+fn port_state_str(ps: &PortState) -> &'static str {
+    match ps {
+        PortState::Open => "Open",
+        PortState::Closed => "Closed",
+        PortState::Filtered => "Filtered",
+        PortState::OpenFiltered => "OpenFiltered",
     }
 }
