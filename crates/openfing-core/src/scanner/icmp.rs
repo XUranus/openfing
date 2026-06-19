@@ -70,19 +70,24 @@ pub async fn ping_sweep(iface: &NetworkInterface) -> Result<Vec<(IpAddr, f64)>> 
             continue;
         }
 
-        let permit = sem.clone().acquire_owned().await?;
+        let sem = sem.clone();
         let handle = tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
             let result = ping(target).await.ok().map(|rtt| (target, rtt));
-            drop(permit);
-            result
+            Ok::<_, anyhow::Error>(result)
         });
         handles.push(handle);
     }
 
     for handle in handles {
-        if let Ok(Some(entry)) = handle.await {
-            debug!("Ping reply: {} ({}ms)", entry.0, entry.1);
-            results.push(entry);
+        match handle.await {
+            Ok(Ok(Some(entry))) => {
+                debug!("Ping reply: {} ({}ms)", entry.0, entry.1);
+                results.push(entry);
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err(e)) => tracing::warn!("Ping task error: {}", e),
+            Err(e) => tracing::warn!("Ping task panicked: {}", e),
         }
     }
 

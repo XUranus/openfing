@@ -1,12 +1,10 @@
 use anyhow::Result;
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::process::Command;
 
 /// Get default gateways from /proc/net/route
 pub fn get_gateways() -> Result<HashMap<String, IpAddr>> {
-    let output = Command::new("cat").arg("/proc/net/route").output()?;
-    let content = String::from_utf8(output.stdout)?;
+    let content = std::fs::read_to_string("/proc/net/route")?;
     let mut gateways = HashMap::new();
 
     for line in content.lines().skip(1) {
@@ -19,7 +17,8 @@ pub fn get_gateways() -> Result<HashMap<String, IpAddr>> {
             // Default route has destination 00000000
             if destination == "00000000" && gateway_hex != "00000000" {
                 if let Ok(gw_u32) = u32::from_str_radix(gateway_hex, 16) {
-                    let gw = IpAddr::V4(std::net::Ipv4Addr::from(u32::from_be(gw_u32)));
+                    // /proc/net/route gateway is in host byte order (native endian)
+                    let gw = IpAddr::V4(std::net::Ipv4Addr::from(gw_u32));
                     gateways.insert(iface.to_string(), gw);
                 }
             }

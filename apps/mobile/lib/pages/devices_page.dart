@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../services/scanner_service.dart';
 
 class DevicesPage extends StatefulWidget {
@@ -90,7 +91,7 @@ class _DevicesPageState extends State<DevicesPage> {
                               ? Text('${d.rttMs!.toStringAsFixed(1)}ms',
                                   style: TextStyle(color: Colors.grey[500], fontSize: 12))
                               : null,
-                          onTap: () => Navigator.pushNamed(context, '/devices/${d.ip}'),
+                          onTap: () => context.push('/devices/${d.ip}'),
                         ),
                       );
                     },

@@ -145,11 +145,13 @@ impl Database {
         Ok(device_id)
     }
 
-    /// Save a list of devices
+    /// Save a list of devices in a single transaction
     pub fn save_devices(&self, devices: &[Device]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
         for device in devices {
             self.upsert_device(device)?;
         }
+        tx.commit()?;
         Ok(())
     }
 

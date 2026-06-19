@@ -38,8 +38,12 @@ impl MacAddress {
     }
 
     /// Extract OUI prefix (first 3 octets) for vendor lookup
-    pub fn oui(&self) -> &str {
-        &self.0[..8]
+    pub fn oui(&self) -> Option<&str> {
+        if self.0.len() >= 8 {
+            Some(&self.0[..8])
+        } else {
+            None
+        }
     }
 }
 
@@ -83,7 +87,7 @@ impl fmt::Display for DeviceType {
 }
 
 /// Network port information
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
     pub number: u16,
     pub protocol: Protocol,
@@ -93,7 +97,7 @@ pub struct Port {
 }
 
 /// IP protocol
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Protocol {
     TCP,
     UDP,
@@ -130,7 +134,7 @@ impl fmt::Display for PortState {
 }
 
 /// A network service running on a port
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Service {
     pub name: String,
     pub port: u16,

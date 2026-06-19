@@ -13,6 +13,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .manage(scanner::ScannerState::default())
         .invoke_handler(tauri::generate_handler![
             scanner::get_interfaces,
             scanner::scan_network,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../services/scanner_service.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -89,7 +90,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     fontSize: 12,
                   )),
                 ),
-                onTap: () => Navigator.pushNamed(context, '/devices/${d.ip}'),
+                onTap: () => context.push('/devices/${d.ip}'),
               ),
             )),
           ] else if (!_scanning) ...[

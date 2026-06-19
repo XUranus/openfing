@@ -67,18 +67,19 @@ async fn measure_upload(url: &str) -> Result<f64> {
         .timeout(Duration::from_secs(30))
         .build()?;
 
-    // Generate random data to upload
+    // Generate data to upload
     let data = vec![0u8; 5_000_000]; // 5MB
+    let data_len = data.len();
 
     let start = Instant::now();
     let _response = client
         .post(url)
-        .body(data.clone())
+        .body(data)
         .send()
         .await?;
     let elapsed = start.elapsed();
 
-    let bits = data.len() as f64 * 8.0;
+    let bits = data_len as f64 * 8.0;
     let seconds = elapsed.as_secs_f64();
     let mbps = bits / seconds / 1_000_000.0;
 

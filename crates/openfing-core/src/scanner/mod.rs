@@ -90,6 +90,9 @@ impl Scanner {
         if let Ok(rtt) = icmp::ping(ip).await {
             device.rtt_ms = Some(rtt);
             device.status = DeviceStatus::Online;
+        } else {
+            device.status = DeviceStatus::Offline;
+            return Ok(device);
         }
 
         // Port scan common ports

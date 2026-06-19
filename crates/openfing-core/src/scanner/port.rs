@@ -37,19 +37,23 @@ pub async fn scan_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
     let mut handles = Vec::new();
 
     for &port in ports {
-        let permit = sem.clone().acquire_owned().await?;
+        let sem = sem.clone();
         let handle = tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
             let result = scan_tcp_port(ip, port).await;
-            drop(permit);
-            result
+            Ok::<_, anyhow::Error>(result)
         });
         handles.push(handle);
     }
 
     let mut open_ports = Vec::new();
     for handle in handles {
-        if let Ok(Ok(Some(port_info))) = handle.await {
-            open_ports.push(port_info);
+        match handle.await {
+            Ok(Ok(Ok(Some(port_info)))) => open_ports.push(port_info),
+            Ok(Ok(Ok(None))) => {}
+            Ok(Ok(Err(e))) => tracing::debug!("Port scan error: {}", e),
+            Ok(Err(e)) => tracing::warn!("Port scan task error: {}", e),
+            Err(e) => tracing::warn!("Port scan task panicked: {}", e),
         }
     }
 
@@ -85,13 +89,15 @@ async fn scan_tcp_port(ip: IpAddr, port: u16) -> Result<Option<Port>> {
 /// Try to read a banner from an open connection
 async fn grab_banner(stream: &mut TcpStream) -> Option<String> {
     let timeout = std::time::Duration::from_millis(BANNER_TIMEOUT_MS);
-    let mut buf = vec![0u8; 1024];
+    let mut buf = [0u8; 1024];
 
     match tokio::time::timeout(timeout, stream.read(&mut buf)).await {
         Ok(Ok(n)) if n > 0 => {
-            let banner = String::from_utf8_lossy(&buf[..n])
-                .trim()
-                .to_string();
+            let banner: String = String::from_utf8_lossy(&buf[..n])
+                .chars()
+                .filter(|c| c.is_ascii_graphic() || *c == ' ')
+                .take(512)
+                .collect();
             if !banner.is_empty() {
                 return Some(banner);
             }

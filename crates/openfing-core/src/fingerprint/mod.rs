@@ -9,15 +9,17 @@ use tracing::debug;
 pub fn identify_device(device: &mut Device) {
     // 1. Try MAC vendor
     if let Some(mac) = &device.mac {
-        if let Some(vendor) = oui::lookup_vendor(mac.oui()) {
-            let dt = classify_by_vendor(&vendor);
-            if dt != DeviceType::Unknown {
-                debug!("Device {} classified by vendor {}", device.ip, &vendor);
-                device.device_type = dt;
+        if let Some(oui) = mac.oui() {
+            if let Some(vendor) = oui::lookup_vendor(oui) {
+                let dt = classify_by_vendor(&vendor);
+                if dt != DeviceType::Unknown {
+                    debug!("Device {} classified by vendor {}", device.ip, &vendor);
+                    device.device_type = dt;
+                    device.vendor = Some(vendor);
+                    return;
+                }
                 device.vendor = Some(vendor);
-                return;
             }
-            device.vendor = Some(vendor);
         }
     }
 
@@ -39,44 +41,44 @@ pub fn identify_device(device: &mut Device) {
     }
 }
 
-/// Classify device type by MAC vendor name
+/// Classify device type by MAC vendor name.
+/// Only return a type for vendors with unambiguous device categories.
+/// Ambiguous vendors (Apple, Samsung, Sony, etc.) return Unknown so
+/// port/banner heuristics can disambiguate.
 fn classify_by_vendor(vendor: &str) -> DeviceType {
     let v = vendor.to_lowercase();
 
-    if v.contains("apple") {
-        return DeviceType::Smartphone; // Could be any Apple device
-    }
-    if v.contains("samsung") || v.contains("huawei") || v.contains("xiaomi") ||
-       v.contains("oneplus") || v.contains("oppo") || v.contains("vivo") {
-        return DeviceType::Smartphone;
-    }
+    // Network equipment vendors — unambiguous
     if v.contains("cisco") || v.contains("netgear") || v.contains("tp-link") ||
        v.contains("d-link") || v.contains("ubiquiti") || v.contains("mikrotik") ||
        v.contains("arista") || v.contains("juniper") {
         return DeviceType::Router;
     }
-    if v.contains("intel") || v.contains("dell") || v.contains("lenovo") ||
-       v.contains("hp inc") || v.contains("hewlett") || v.contains("asus") {
-        return DeviceType::Desktop;
-    }
-    if v.contains("sony") || v.contains("lg electronics") || v.contains("hisense") ||
-       v.contains("tcl") || v.contains("roku") || v.contains("vizio") {
-        return DeviceType::SmartTV;
-    }
+
+    // Printer vendors — unambiguous
     if v.contains("canon") || v.contains("epson") || v.contains("brother") ||
-       v.contains("xerox") || v.contains("ricoh") {
+       v.contains("xerox") || v.contains("ricoh") || v.contains("hp laserjet") {
         return DeviceType::Printer;
     }
-    if v.contains("amazon") || v.contains("google") || v.contains("nest") {
-        return DeviceType::IoT;
-    }
-    if v.contains("nintendo") || v.contains("microsoft") {
-        return DeviceType::GameConsole;
-    }
+
+    // Camera vendors — unambiguous
     if v.contains("hikvision") || v.contains("dahua") || v.contains("axis") {
         return DeviceType::Camera;
     }
 
+    // Pure smartphone vendors
+    if v.contains("oneplus") || v.contains("oppo") || v.contains("vivo") ||
+       v.contains("realme") || v.contains("nothing") {
+        return DeviceType::Smartphone;
+    }
+
+    // Smart TV vendors
+    if v.contains("roku") || v.contains("hisense") || v.contains("tcl") ||
+       v.contains("vizio") {
+        return DeviceType::SmartTV;
+    }
+
+    // Ambiguous vendors — return Unknown to let port/banner heuristics decide
     DeviceType::Unknown
 }
 
