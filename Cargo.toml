@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/openfing-core",
+    "crates/openfing-ffi",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/openfing/openfing"
+
+[workspace.dependencies]
+openfing-core = { path = "crates/openfing-core" }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

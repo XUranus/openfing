@@ -1,0 +1,17 @@
+[package]
+name = "openfing-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FFI bindings for OpenFing core (used by Flutter)"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+openfing-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
