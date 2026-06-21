@@ -1,10 +1,24 @@
-import { createContext, useContext, useState, useCallback, useRef, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Device, NetworkInterface } from "../types";
+
+interface MonitorEvent {
+  DeviceOnline?: { ip: string; hostname?: string };
+  DeviceOffline?: { ip: string; hostname?: string };
+  NewDevice?: { ip: string; mac?: string; hostname?: string };
+  LatencySpike?: { ip: string; rtt_ms: number };
+}
 
 interface PermissionStatus {
   has_permission: boolean;
   needs_elevation: boolean;
+}
+
+interface Notification {
+  id: number;
+  type: "new_device" | "device_online" | "device_offline" | "latency_spike";
+  message: string;
+  timestamp: Date;
 }
 
 interface ScanState {
@@ -12,10 +26,12 @@ interface ScanState {
   interfaces: NetworkInterface[];
   selectedInterface: NetworkInterface | null;
   scanning: boolean;
+  scanMessage: string | null;
   error: string | null;
   lastScanTime: Date | null;
   hasPermission: boolean;
   needsElevation: boolean;
+  notifications: Notification[];
 }
 
 interface ScanContextType extends ScanState {
@@ -24,7 +40,9 @@ interface ScanContextType extends ScanState {
   startScan: () => Promise<void>;
   scanHost: (ip: string) => Promise<Device>;
   checkPermissions: () => Promise<void>;
+  requestElevation: () => Promise<void>;
   clearError: () => void;
+  dismissNotification: (id: number) => void;
 }
 
 const ScanContext = createContext<ScanContextType | null>(null);
@@ -34,10 +52,13 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   const [interfaces, setInterfaces] = useState<NetworkInterface[]>([]);
   const [selectedInterface, setSelectedInterface] = useState<NetworkInterface | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastScanTime, setLastScanTime] = useState<Date | null>(null);
   const [hasPermission, setHasPermission] = useState(true);
   const [needsElevation, setNeedsElevation] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const notifIdRef = useRef(0);
 
   const selectedRef = useRef(selectedInterface);
   selectedRef.current = selectedInterface;
@@ -52,6 +73,21 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       setNeedsElevation(true);
     }
   }, []);
+
+  const requestElevation = useCallback(async () => {
+    try {
+      const result = await invoke<{ success: boolean; needs_restart: boolean }>("request_elevation");
+      if (result.success && result.needs_restart) {
+        setError("Permissions granted! Please restart the app for changes to take effect.");
+      } else if (result.success) {
+        await checkPermissions();
+      } else {
+        setError("Elevation was not completed. Please try again.");
+      }
+    } catch (e) {
+      setError(`Elevation failed: ${e}`);
+    }
+  }, [checkPermissions, setError]);
 
   const loadInterfaces = useCallback(async () => {
     try {
@@ -72,7 +108,22 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       return;
     }
     setScanning(true);
+    setScanMessage("Initializing scan...");
     setError(null);
+
+    // Poll for progress while scanning
+    const progressInterval = setInterval(async () => {
+      try {
+        const progress = await invoke<{ phase: string; discovered: number; message: string } | null>("get_scan_progress");
+        if (progress) {
+          setScanMessage(progress.discovered > 0
+            ? `${progress.message} (${progress.discovered} found)`
+            : progress.message
+          );
+        }
+      } catch { /* ignore polling errors */ }
+    }, 500);
+
     try {
       const results = await invoke<Device[]>("scan_network", {
         interface: selectedInterface,
@@ -90,7 +141,9 @@ export function ScanProvider({ children }: { children: ReactNode }) {
         setError(`Scan failed: ${e}`);
       }
     } finally {
+      clearInterval(progressInterval);
       setScanning(false);
+      setScanMessage(null);
     }
   }, [selectedInterface]);
 
@@ -116,6 +169,45 @@ export function ScanProvider({ children }: { children: ReactNode }) {
 
   const clearError = useCallback(() => setError(null), []);
 
+  const dismissNotification = useCallback((id: number) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
+  // Poll for monitor events every 30 seconds
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const events = await invoke<MonitorEvent[]>("get_monitor_events");
+        if (events.length === 0) return;
+
+        setNotifications((prev) => {
+          const updated = [...prev];
+          for (const evt of events) {
+            const id = ++notifIdRef.current;
+            if (evt.NewDevice) {
+              const name = evt.NewDevice.hostname || evt.NewDevice.ip;
+              updated.push({ id, type: "new_device", message: `New device: ${name}`, timestamp: new Date() });
+            } else if (evt.DeviceOnline) {
+              const name = evt.DeviceOnline.hostname || evt.DeviceOnline.ip;
+              updated.push({ id, type: "device_online", message: `${name} is online`, timestamp: new Date() });
+            } else if (evt.DeviceOffline) {
+              const name = evt.DeviceOffline.hostname || evt.DeviceOffline.ip;
+              updated.push({ id, type: "device_offline", message: `${name} went offline`, timestamp: new Date() });
+            } else if (evt.LatencySpike) {
+              updated.push({ id, type: "latency_spike", message: `${evt.LatencySpike.ip} latency spike: ${evt.LatencySpike.rtt_ms.toFixed(0)}ms`, timestamp: new Date() });
+            }
+          }
+          // Keep only last 20 notifications
+          return updated.slice(-20);
+        });
+      } catch {
+        // Silently ignore polling errors
+      }
+    }, 30000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <ScanContext.Provider
       value={{
@@ -123,16 +215,20 @@ export function ScanProvider({ children }: { children: ReactNode }) {
         interfaces,
         selectedInterface,
         scanning,
+        scanMessage,
         error,
         lastScanTime,
         hasPermission,
         needsElevation,
+        notifications,
         loadInterfaces,
         setSelectedInterface,
         startScan,
         scanHost,
         checkPermissions,
+        requestElevation,
         clearError,
+        dismissNotification,
       }}
     >
       {children}

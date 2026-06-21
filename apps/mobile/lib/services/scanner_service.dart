@@ -1,78 +1,81 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import '../bridge/native_bridge.dart';
 import '../models/device.dart';
 
-/// Scanner service interface.
-/// In production, replace with flutter_rust_bridge FFI calls.
+/// Scanner service that calls the Rust core via FFI.
+/// All heavy work runs on background isolates to keep the UI responsive.
 class ScannerService {
-  /// Scan the local network and return discovered devices
-  Future<List<Device>> scanNetwork() async {
-    // TODO: Replace with actual FFI call:
-    // final json = await openFingFfi.openfing_scan(interfaceJson);
-    // return (jsonDecode(json) as List).map((d) => Device.fromJson(d)).toList();
+  final _bridge = NativeBridge.instance;
 
-    // Mock data for development
-    await Future.delayed(const Duration(seconds: 2));
-    return [
-      Device(
-        ip: '192.168.1.1',
-        mac: 'AA:BB:CC:DD:EE:FF',
-        hostname: 'router.local',
-        vendor: 'TP-Link',
-        deviceType: 'router',
-        status: 'online',
-        rttMs: 1.2,
-        isGateway: true,
-        openPorts: [
-          Port(number: 80, protocol: 'TCP', state: 'open', service: 'http'),
-          Port(number: 443, protocol: 'TCP', state: 'open', service: 'https'),
-        ],
-      ),
-      Device(
-        ip: '192.168.1.100',
-        mac: '11:22:33:44:55:66',
-        hostname: 'MacBook-Pro.local',
-        vendor: 'Apple',
-        deviceType: 'laptop',
-        status: 'online',
-        rttMs: 3.5,
-        openPorts: [
-          Port(number: 22, protocol: 'TCP', state: 'open', service: 'ssh'),
-          Port(number: 5000, protocol: 'TCP', state: 'open', service: 'http'),
-        ],
-      ),
-      Device(
-        ip: '192.168.1.101',
-        mac: '77:88:99:AA:BB:CC',
-        hostname: null,
-        vendor: 'Samsung',
-        deviceType: 'smartphone',
-        status: 'online',
-        rttMs: 8.1,
-      ),
-    ];
+  /// Get available network interfaces
+  Future<List<Map<String, dynamic>>> getInterfaces() async {
+    final json = await compute(_getInterfacesSync, null);
+    if (json == null) return [];
+    final list = jsonDecode(json) as List;
+    return list.cast<Map<String, dynamic>>();
   }
 
-  /// Scan a specific host for detailed information
-  Future<Device> scanHost(String ip) async {
-    // TODO: Replace with actual FFI call
-    await Future.delayed(const Duration(seconds: 1));
-    return Device(
-      ip: ip,
-      hostname: 'device.local',
-      status: 'online',
-      rttMs: 5.0,
+  static String? _getInterfacesSync(_) {
+    return NativeBridge.instance.getInterfaces();
+  }
+
+  /// Perform a full network scan on the given interface.
+  /// If no interface is provided, uses the first non-loopback interface.
+  Future<List<Device>> scanNetwork({String? interfaceJson}) async {
+    if (interfaceJson == null) {
+      final interfaces = await getInterfaces();
+      if (interfaces.isEmpty) {
+        throw Exception('No network interfaces available');
+      }
+      final iface = interfaces.firstWhere(
+        (i) => i['is_loopback'] == false,
+        orElse: () => interfaces.first,
+      );
+      interfaceJson = jsonEncode(iface);
+    }
+
+    final json = await compute(_scanSync, interfaceJson);
+    if (json == null) throw Exception('Scan failed: no response from scanner');
+
+    final list = jsonDecode(json) as List;
+    return list.map((d) => Device.fromJson(d)).toList();
+  }
+
+  static String? _scanSync(String interfaceJson) {
+    return NativeBridge.instance.scan(interfaceJson);
+  }
+
+  /// Scan a single host for detailed information
+  Future<Device> scanHost(String ip, {String? interfaceJson}) async {
+    interfaceJson ??= '{}';
+
+    final result = await compute(
+      _scanHostSync,
+      _ScanHostArgs(interfaceJson, ip),
     );
+    if (result == null) throw Exception('Scan failed for $ip');
+    return Device.fromJson(jsonDecode(result));
+  }
+
+  static String? _scanHostSync(_ScanHostArgs args) {
+    return NativeBridge.instance.scanHost(args.interfaceJson, args.ip);
   }
 
   /// Run a network speed test
   Future<SpeedTestResult> speedTest() async {
-    // TODO: Replace with actual FFI call
-    await Future.delayed(const Duration(seconds: 5));
-    return SpeedTestResult(
-      downloadMbps: 95.4,
-      uploadMbps: 42.1,
-      pingMs: 12.3,
-      jitterMs: 2.1,
-      server: 'Cloudflare',
-    );
+    final json = await compute(_speedTestSync, null);
+    if (json == null) throw Exception('Speed test failed');
+    return SpeedTestResult.fromJson(jsonDecode(json));
   }
+
+  static String? _speedTestSync(_) {
+    return NativeBridge.instance.speedTest();
+  }
+}
+
+class _ScanHostArgs {
+  final String interfaceJson;
+  final String ip;
+  _ScanHostArgs(this.interfaceJson, this.ip);
 }

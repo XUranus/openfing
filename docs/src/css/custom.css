@@ -1,0 +1,109 @@
+:root {
+  --ifm-color-primary: #00d2ff;
+  --ifm-color-primary-dark: #00bde6;
+  --ifm-color-primary-darker: #00b3d9;
+  --ifm-color-primary-darkest: #0094b3;
+  --ifm-color-primary-light: #1ad7ff;
+  --ifm-color-primary-lighter: #27daff;
+  --ifm-color-primary-lightest: #51e3ff;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  --ifm-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #00d2ff;
+  --ifm-color-primary-dark: #00bde6;
+  --ifm-color-primary-darker: #00b3d9;
+  --ifm-color-primary-darkest: #0094b3;
+  --ifm-color-primary-light: #1ad7ff;
+  --ifm-color-primary-lighter: #27daff;
+  --ifm-color-primary-lightest: #51e3ff;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+  --ifm-background-color: #1a1a2e;
+  --ifm-navbar-background-color: #16213e;
+  --ifm-footer-background-color: #0f3460;
+}
+
+/* Mermaid diagrams */
+.mermaid {
+  text-align: center;
+  margin: 1.5rem 0;
+}
+
+/* Interactive diagram containers */
+.diagram-container {
+  background: var(--ifm-background-surface-color);
+  border-radius: 12px;
+  padding: 2rem;
+  margin: 2rem 0;
+  border: 1px solid var(--ifm-color-emphasis-300);
+}
+
+/* Animated scan visualization */
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+@keyframes slideIn {
+  from { transform: translateX(-20px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.animate-pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.animate-slide-in {
+  animation: slideIn 0.5s ease-out forwards;
+}
+
+/* Code block enhancements */
+.theme-code-block {
+  border-radius: 8px;
+  border: 1px solid var(--ifm-color-emphasis-300);
+}
+
+/* Table enhancements */
+table {
+  display: table;
+  width: 100%;
+}
+
+table th {
+  background: var(--ifm-color-emphasis-100);
+}
+
+[data-theme='dark'] table th {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Admonition styling */
+.admonition {
+  border-radius: 8px;
+}
+
+/* Sidebar styling */
+.menu__link {
+  border-radius: 6px;
+}
+
+.menu__link--active {
+  background: rgba(0, 210, 255, 0.1);
+}
+
+/* TOC highlighting */
+.table-of-contents__link:hover,
+.table-of-contents__link--active {
+  color: var(--ifm-color-primary);
+}
+
+/* Tabs styling */
+.tabs__item {
+  border-radius: 6px 6px 0 0;
+}
+
+.tabs__item--active {
+  border-bottom: 3px solid var(--ifm-color-primary);
+}

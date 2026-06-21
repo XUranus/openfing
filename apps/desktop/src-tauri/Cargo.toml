@@ -19,6 +19,11 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 libc = "0.2"
+pnet = "0.35"
+chrono = "0.4"
+axum = { workspace = true }
+tower-http = { version = "0.5", features = ["cors"] }
+reqwest = { workspace = true }
 
 [features]
 default = ["custom-protocol"]

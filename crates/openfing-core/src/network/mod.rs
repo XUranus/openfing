@@ -1,7 +1,22 @@
 pub mod speed;
 pub mod latency;
 pub mod monitor;
+pub mod wol;
+pub mod dns_bench;
+pub mod traceroute;
+pub mod blocker;
+pub mod isp_bench;
+pub mod bandwidth;
+pub mod health;
+pub mod notify;
+pub mod insights;
 
 pub use speed::*;
 pub use latency::*;
 pub use monitor::*;
+pub use wol::*;
+pub use dns_bench::*;
+pub use traceroute::*;
+pub use blocker::*;
+pub use isp_bench::*;
+pub use bandwidth::*;

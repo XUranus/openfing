@@ -1,21 +1,94 @@
 use crate::model::Device;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::info;
 
 /// Network monitoring event
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum MonitorEvent {
-    DeviceOnline { ip: IpAddr, hostname: Option<String> },
-    DeviceOffline { ip: IpAddr, hostname: Option<String> },
-    NewDevice { ip: IpAddr, mac: Option<String>, hostname: Option<String> },
-    LatencySpike { ip: IpAddr, rtt_ms: f64 },
+    DeviceOnline { ip: IpAddr, hostname: Option<String>, timestamp: u64 },
+    DeviceOffline { ip: IpAddr, hostname: Option<String>, timestamp: u64 },
+    NewDevice { ip: IpAddr, mac: Option<String>, hostname: Option<String>, timestamp: u64 },
+    LatencySpike { ip: IpAddr, rtt_ms: f64, timestamp: u64 },
+    InternetDown { timestamp: u64 },
+    InternetUp { timestamp: u64 },
+}
+
+impl MonitorEvent {
+    /// Get the timestamp of this event
+    pub fn timestamp(&self) -> u64 {
+        match self {
+            Self::DeviceOnline { timestamp, .. } => *timestamp,
+            Self::DeviceOffline { timestamp, .. } => *timestamp,
+            Self::NewDevice { timestamp, .. } => *timestamp,
+            Self::LatencySpike { timestamp, .. } => *timestamp,
+            Self::InternetDown { timestamp } => *timestamp,
+            Self::InternetUp { timestamp } => *timestamp,
+        }
+    }
+
+    /// Get a human-readable description of this event
+    pub fn description(&self) -> String {
+        match self {
+            Self::DeviceOnline { ip, hostname, .. } => {
+                let name = hostname.as_deref().unwrap_or("Unknown");
+                format!("{} ({}) came online", name, ip)
+            }
+            Self::DeviceOffline { ip, hostname, .. } => {
+                let name = hostname.as_deref().unwrap_or("Unknown");
+                format!("{} ({}) went offline", name, ip)
+            }
+            Self::NewDevice { ip, hostname, mac, .. } => {
+                let name = hostname.as_deref().unwrap_or("Unknown device");
+                let mac_str = mac.as_deref().unwrap_or("unknown MAC");
+                format!("New device: {} ({}) [{}]", name, ip, mac_str)
+            }
+            Self::LatencySpike { ip, rtt_ms, .. } => {
+                format!("Latency spike on {}: {:.1}ms", ip, rtt_ms)
+            }
+            Self::InternetDown { .. } => "Internet connection lost".to_string(),
+            Self::InternetUp { .. } => "Internet connection restored".to_string(),
+        }
+    }
+
+    /// Get event type string for storage
+    pub fn event_type(&self) -> &'static str {
+        match self {
+            Self::DeviceOnline { .. } => "device_online",
+            Self::DeviceOffline { .. } => "device_offline",
+            Self::NewDevice { .. } => "new_device",
+            Self::LatencySpike { .. } => "latency_spike",
+            Self::InternetDown { .. } => "internet_down",
+            Self::InternetUp { .. } => "internet_up",
+        }
+    }
+
+    /// Get the IP address associated with this event (if any)
+    pub fn ip(&self) -> Option<IpAddr> {
+        match self {
+            Self::DeviceOnline { ip, .. } => Some(*ip),
+            Self::DeviceOffline { ip, .. } => Some(*ip),
+            Self::NewDevice { ip, .. } => Some(*ip),
+            Self::LatencySpike { ip, .. } => Some(*ip),
+            Self::InternetDown { .. } => None,
+            Self::InternetUp { .. } => None,
+        }
+    }
+}
+
+fn now_epoch() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 /// Network monitor that continuously watches for changes
 pub struct NetworkMonitor {
     devices: Vec<Device>,
     new_devices: Vec<Device>,
+    internet_was_up: bool,
 }
 
 impl NetworkMonitor {
@@ -23,12 +96,25 @@ impl NetworkMonitor {
         Self {
             devices: Vec::new(),
             new_devices: Vec::new(),
+            internet_was_up: true,
         }
     }
 
     /// Update the device list and return any events
     pub fn update(&mut self, current_devices: Vec<Device>) -> Vec<MonitorEvent> {
+        let now = now_epoch();
         let mut events = Vec::new();
+
+        // Internet outage detection: if ALL devices went offline at once
+        if !self.devices.is_empty() && current_devices.iter().all(|d| d.status == crate::model::DeviceStatus::Offline) {
+            if self.internet_was_up {
+                events.push(MonitorEvent::InternetDown { timestamp: now });
+                self.internet_was_up = false;
+            }
+        } else if !self.internet_was_up && current_devices.iter().any(|d| d.status == crate::model::DeviceStatus::Online) {
+            events.push(MonitorEvent::InternetUp { timestamp: now });
+            self.internet_was_up = true;
+        }
 
         // Check for devices that went offline
         for old in &self.devices {
@@ -36,6 +122,7 @@ impl NetworkMonitor {
                 events.push(MonitorEvent::DeviceOffline {
                     ip: old.ip,
                     hostname: old.hostname.clone(),
+                    timestamp: now,
                 });
             }
         }
@@ -47,8 +134,13 @@ impl NetworkMonitor {
                     ip: new.ip,
                     mac: new.mac.as_ref().map(|m| m.to_string()),
                     hostname: new.hostname.clone(),
+                    timestamp: now,
                 });
                 self.new_devices.push(new.clone());
+                // Cap to prevent unbounded growth
+                if self.new_devices.len() > 100 {
+                    self.new_devices.drain(..50);
+                }
             }
         }
 
@@ -61,6 +153,7 @@ impl NetworkMonitor {
                     events.push(MonitorEvent::DeviceOnline {
                         ip: new.ip,
                         hostname: new.hostname.clone(),
+                        timestamp: now,
                     });
                 }
             }

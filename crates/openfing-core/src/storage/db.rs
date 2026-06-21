@@ -2,6 +2,7 @@ use crate::model::*;
 use crate::scanner::port;
 use anyhow::Result;
 use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::info;
@@ -69,10 +70,71 @@ impl Database {
                 duration_ms INTEGER NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                ip TEXT,
+                detail TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS speed_tests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                download_mbps REAL NOT NULL,
+                upload_mbps REAL NOT NULL,
+                ping_ms REAL NOT NULL,
+                jitter_ms REAL NOT NULL,
+                server TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS presence_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_ip TEXT NOT NULL,
+                mac TEXT,
+                hostname TEXT,
+                event_type TEXT NOT NULL,
+                timestamp INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS blocked_devices (
+                ip TEXT PRIMARY KEY,
+                mac TEXT,
+                blocked_at INTEGER NOT NULL,
+                reason TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS schedule_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_ip TEXT NOT NULL,
+                block_start_hour INTEGER NOT NULL,
+                block_end_hour INTEGER NOT NULL,
+                days_of_week TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS isp_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp INTEGER NOT NULL,
+                download_mbps REAL NOT NULL,
+                upload_mbps REAL NOT NULL,
+                ping_ms REAL NOT NULL,
+                jitter_ms REAL NOT NULL,
+                public_ip TEXT,
+                isp_name TEXT,
+                server TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_devices_ip ON devices(ip);
             CREATE INDEX IF NOT EXISTS idx_devices_mac ON devices(mac);
             CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen);
             CREATE INDEX IF NOT EXISTS idx_ports_device_id ON ports(device_id);
+            CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events(timestamp);
+            CREATE INDEX IF NOT EXISTS idx_speed_tests_timestamp ON speed_tests(timestamp);
+            CREATE INDEX IF NOT EXISTS idx_presence_ip ON presence_events(device_ip);
+            CREATE INDEX IF NOT EXISTS idx_schedule_ip ON schedule_rules(device_ip);
+            CREATE INDEX IF NOT EXISTS idx_isp_timestamp ON isp_records(timestamp);
             ",
         )?;
         Ok(())
@@ -170,7 +232,6 @@ impl Database {
         )?;
 
         // Load devices with their DB IDs
-        let _device_ids: Vec<i64> = Vec::new();
         let rows = stmt.query_map([], |row| {
             let device_id: i64 = row.get(0)?;
             let ip_str: String = row.get(1)?;
@@ -253,6 +314,385 @@ impl Database {
         )?;
         Ok(())
     }
+
+    /// Get recent scan history entries
+    pub fn get_scan_history(&self, limit: usize) -> Result<Vec<ScanHistoryEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, timestamp, device_count, duration_ms FROM scan_history ORDER BY id DESC LIMIT ?1"
+        )?;
+
+        let entries = stmt.query_map(params![limit as i64], |row| {
+            Ok(ScanHistoryEntry {
+                id: row.get(0)?,
+                timestamp: row.get(1)?,
+                device_count: row.get::<_, i64>(2)? as usize,
+                duration_ms: row.get::<_, i64>(3)? as u64,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+
+        Ok(entries)
+    }
+
+    // ── Events (Timeline) ─────────────────────────────────
+
+    pub fn record_event(&self, event_type: &str, ip: Option<&str>, detail: Option<&str>) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT INTO events (timestamp, event_type, ip, detail) VALUES (?1, ?2, ?3, ?4)",
+            params![now, event_type, ip, detail],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_events(&self, limit: usize, offset: usize) -> Result<Vec<TimelineEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, timestamp, event_type, ip, detail FROM events ORDER BY id DESC LIMIT ?1 OFFSET ?2"
+        )?;
+        let entries = stmt.query_map(params![limit as i64, offset as i64], |row| {
+            Ok(TimelineEvent {
+                id: row.get(0)?,
+                timestamp: row.get(1)?,
+                event_type: row.get(2)?,
+                ip: row.get(3)?,
+                detail: row.get(4)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    pub fn get_events_since(&self, timestamp: u64) -> Result<Vec<TimelineEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, timestamp, event_type, ip, detail FROM events WHERE timestamp > ?1 ORDER BY id DESC"
+        )?;
+        let entries = stmt.query_map(params![timestamp], |row| {
+            Ok(TimelineEvent {
+                id: row.get(0)?,
+                timestamp: row.get(1)?,
+                event_type: row.get(2)?,
+                ip: row.get(3)?,
+                detail: row.get(4)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    // ── Speed Test History ─────────────────────────────────
+
+    pub fn record_speed_test(&self, download_mbps: f64, upload_mbps: f64, ping_ms: f64, jitter_ms: f64, server: &str) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![now, download_mbps, upload_mbps, ping_ms, jitter_ms, server],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_speed_history(&self, limit: usize) -> Result<Vec<SpeedTestEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server FROM speed_tests ORDER BY id DESC LIMIT ?1"
+        )?;
+        let entries = stmt.query_map(params![limit as i64], |row| {
+            Ok(SpeedTestEntry {
+                id: row.get(0)?,
+                timestamp: row.get(1)?,
+                download_mbps: row.get(2)?,
+                upload_mbps: row.get(3)?,
+                ping_ms: row.get(4)?,
+                jitter_ms: row.get(5)?,
+                server: row.get(6)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    // ── Presence Tracking ──────────────────────────────────
+
+    pub fn record_presence(&self, device_ip: &str, mac: Option<&str>, hostname: Option<&str>, event_type: &str) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT INTO presence_events (device_ip, mac, hostname, event_type, timestamp) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![device_ip, mac, hostname, event_type, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_presence_history(&self, device_ip: &str, limit: usize) -> Result<Vec<PresenceEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events WHERE device_ip = ?1 ORDER BY id DESC LIMIT ?2"
+        )?;
+        let entries = stmt.query_map(params![device_ip, limit as i64], |row| {
+            Ok(PresenceEvent {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                mac: row.get(2)?,
+                hostname: row.get(3)?,
+                event_type: row.get(4)?,
+                timestamp: row.get(5)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    pub fn get_last_presence_event(&self, device_ip: &str) -> Result<Option<PresenceEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events WHERE device_ip = ?1 ORDER BY id DESC LIMIT 1"
+        )?;
+        let mut rows = stmt.query_map(params![device_ip], |row| {
+            Ok(PresenceEvent {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                mac: row.get(2)?,
+                hostname: row.get(3)?,
+                event_type: row.get(4)?,
+                timestamp: row.get(5)?,
+            })
+        })?;
+        match rows.next() {
+            Some(Ok(e)) => Ok(Some(e)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Get all presence events across all devices (for flapping detection)
+    pub fn get_all_presence_events(&self, limit: usize) -> Result<Vec<PresenceEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events ORDER BY id DESC LIMIT ?1"
+        )?;
+        let entries = stmt.query_map(params![limit as i64], |row| {
+            Ok(PresenceEvent {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                mac: row.get(2)?,
+                hostname: row.get(3)?,
+                event_type: row.get(4)?,
+                timestamp: row.get(5)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    // ── Blocked Devices ────────────────────────────────────
+
+    pub fn block_device(&self, ip: &str, mac: Option<&str>, reason: &str) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT OR REPLACE INTO blocked_devices (ip, mac, blocked_at, reason) VALUES (?1, ?2, ?3, ?4)",
+            params![ip, mac, now, reason],
+        )?;
+        Ok(())
+    }
+
+    pub fn unblock_device(&self, ip: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM blocked_devices WHERE ip = ?1", params![ip])?;
+        Ok(())
+    }
+
+    pub fn get_blocked_devices(&self) -> Result<Vec<BlockedDevice>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT ip, mac, blocked_at, reason FROM blocked_devices ORDER BY blocked_at DESC"
+        )?;
+        let entries = stmt.query_map([], |row| {
+            Ok(BlockedDevice {
+                ip: row.get(0)?,
+                mac: row.get(1)?,
+                blocked_at: row.get(2)?,
+                reason: row.get(3)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    // ── Schedule Rules (Parental Controls) ────────────────
+
+    pub fn add_schedule_rule(&self, device_ip: &str, start_hour: i32, end_hour: i32, days: &str) -> Result<i64> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT INTO schedule_rules (device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at) VALUES (?1, ?2, ?3, ?4, 1, ?5)",
+            params![device_ip, start_hour, end_hour, days, now],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn remove_schedule_rule(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM schedule_rules WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn get_schedule_rules(&self) -> Result<Vec<ScheduleRule>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at FROM schedule_rules ORDER BY created_at DESC"
+        )?;
+        let entries = stmt.query_map([], |row| {
+            Ok(ScheduleRule {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                block_start_hour: row.get(2)?,
+                block_end_hour: row.get(3)?,
+                days_of_week: row.get(4)?,
+                enabled: row.get::<_, i32>(5)? != 0,
+                created_at: row.get(6)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    pub fn get_active_schedule_rules(&self, hour: i32, day_of_week: &str) -> Result<Vec<ScheduleRule>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at \
+             FROM schedule_rules WHERE enabled = 1"
+        )?;
+        let entries: Vec<ScheduleRule> = stmt.query_map([], |row| {
+            Ok(ScheduleRule {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                block_start_hour: row.get(2)?,
+                block_end_hour: row.get(3)?,
+                days_of_week: row.get(4)?,
+                enabled: row.get::<_, i32>(5)? != 0,
+                created_at: row.get(6)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+
+        // Filter by current hour and day
+        let active = entries.into_iter().filter(|r| {
+            if !r.days_of_week.contains(day_of_week) {
+                return false;
+            }
+            if r.block_start_hour <= r.block_end_hour {
+                hour >= r.block_start_hour && hour < r.block_end_hour
+            } else {
+                // Overnight rule (e.g. 22:00 - 06:00)
+                hour >= r.block_start_hour || hour < r.block_end_hour
+            }
+        }).collect();
+        Ok(active)
+    }
+
+    // ── ISP Records ───────────────────────────────────────
+
+    pub fn record_isp_benchmark(&self, download: f64, upload: f64, ping: f64, jitter: f64, public_ip: Option<&str>, isp: Option<&str>, server: &str) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.conn.execute(
+            "INSERT INTO isp_records (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, public_ip, isp_name, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![now, download, upload, ping, jitter, public_ip, isp, server],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_isp_history(&self, limit: usize) -> Result<Vec<IspRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, public_ip, isp_name, server FROM isp_records ORDER BY id DESC LIMIT ?1"
+        )?;
+        let entries = stmt.query_map(params![limit as i64], |row| {
+            Ok(IspRecord {
+                id: row.get(0)?,
+                timestamp: row.get(1)?,
+                download_mbps: row.get(2)?,
+                upload_mbps: row.get(3)?,
+                ping_ms: row.get(4)?,
+                jitter_ms: row.get(5)?,
+                public_ip: row.get(6)?,
+                isp_name: row.get(7)?,
+                server: row.get(8)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+}
+
+/// A single scan history entry
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanHistoryEntry {
+    pub id: i64,
+    pub timestamp: u64,
+    pub device_count: usize,
+    pub duration_ms: u64,
+}
+
+/// A timeline event stored in the database
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineEvent {
+    pub id: i64,
+    pub timestamp: u64,
+    pub event_type: String,
+    pub ip: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// A speed test result stored in the database
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpeedTestEntry {
+    pub id: i64,
+    pub timestamp: u64,
+    pub download_mbps: f64,
+    pub upload_mbps: f64,
+    pub ping_ms: f64,
+    pub jitter_ms: f64,
+    pub server: Option<String>,
+}
+
+/// A presence event (device arrived/left)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresenceEvent {
+    pub id: i64,
+    pub device_ip: String,
+    pub mac: Option<String>,
+    pub hostname: Option<String>,
+    pub event_type: String,
+    pub timestamp: u64,
+}
+
+/// A blocked device entry
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockedDevice {
+    pub ip: String,
+    pub mac: Option<String>,
+    pub blocked_at: u64,
+    pub reason: Option<String>,
+}
+
+/// A parental control schedule rule
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScheduleRule {
+    pub id: i64,
+    pub device_ip: String,
+    pub block_start_hour: i32,
+    pub block_end_hour: i32,
+    pub days_of_week: String,
+    pub enabled: bool,
+    pub created_at: u64,
+}
+
+/// An ISP benchmark record
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IspRecord {
+    pub id: i64,
+    pub timestamp: u64,
+    pub download_mbps: f64,
+    pub upload_mbps: f64,
+    pub ping_ms: f64,
+    pub jitter_ms: f64,
+    pub public_ip: Option<String>,
+    pub isp_name: Option<String>,
+    pub server: Option<String>,
 }
 
 fn duration_since_epoch(time: SystemTime) -> u64 {

@@ -4,19 +4,47 @@ pub mod port;
 pub mod mdns;
 pub mod dns;
 pub mod security;
+pub mod router_vuln;
+pub mod camera_detect;
 
 use crate::model::*;
 use anyhow::Result;
 use std::net::IpAddr;
 
+/// Configuration for scan behavior
+#[derive(Debug, Clone)]
+pub struct ScanConfig {
+    /// Timeout for individual probes in milliseconds
+    pub scan_timeout_ms: u64,
+    /// Max concurrent port scan tasks
+    pub port_scan_concurrency: usize,
+    /// Use extended port list (72 ports) instead of common (24 ports)
+    pub use_extended_ports: bool,
+}
+
+impl Default for ScanConfig {
+    fn default() -> Self {
+        Self {
+            scan_timeout_ms: 1000,
+            port_scan_concurrency: 200,
+            use_extended_ports: false,
+        }
+    }
+}
+
 /// Main scanner that orchestrates all discovery methods
 pub struct Scanner {
     interface: NetworkInterface,
+    config: ScanConfig,
 }
 
 impl Scanner {
     pub fn new(interface: NetworkInterface) -> Self {
-        Self { interface }
+        Self { interface, config: ScanConfig::default() }
+    }
+
+    pub fn with_config(interface: NetworkInterface, config: ScanConfig) -> Self {
+        Self { interface, config }
     }
 
     /// Perform a full network scan: ARP + ICMP + reverse DNS
@@ -25,18 +53,24 @@ impl Scanner {
         let mut devices = arp::scan_subnet(&self.interface).await?;
 
         // 2. ICMP ping sweep for any missed hosts
-        let ping_results = icmp::ping_sweep(&self.interface).await?;
+        let ping_results = icmp::ping_sweep_with_timeout(&self.interface, self.config.scan_timeout_ms).await?;
 
         // Merge ping results into device list
-        for (ip, rtt) in ping_results {
-            if !devices.iter().any(|d| d.ip == ip) {
+        for (ip, rtt, ttl) in ping_results {
+            if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
+                // Update existing device with ping RTT and OS guess from TTL
+                device.rtt_ms = Some(rtt);
+                if device.os_guess.is_none() {
+                    device.os_guess = icmp::guess_os_from_ttl(ttl);
+                }
+            } else {
                 devices.push(Device {
                     ip,
                     mac: None,
                     hostname: None,
                     vendor: None,
                     device_type: DeviceType::Unknown,
-                    os_guess: None,
+                    os_guess: icmp::guess_os_from_ttl(ttl),
                     open_ports: vec![],
                     services: vec![],
                     status: DeviceStatus::Online,
@@ -102,17 +136,25 @@ impl Scanner {
             is_local: false,
         };
 
-        // Ping first
-        if let Ok(rtt) = icmp::ping(ip).await {
-            device.rtt_ms = Some(rtt);
-            device.status = DeviceStatus::Online;
-        } else {
-            device.status = DeviceStatus::Offline;
-            return Ok(device);
+        // Ping first (get RTT + TTL for OS fingerprinting)
+        match icmp::ping_with_ttl(ip).await {
+            Ok((rtt, ttl)) => {
+                device.rtt_ms = Some(rtt);
+                device.status = DeviceStatus::Online;
+                device.os_guess = icmp::guess_os_from_ttl(ttl);
+            }
+            Err(_) => {
+                device.status = DeviceStatus::Offline;
+                return Ok(device);
+            }
         }
 
-        // Port scan common ports
-        device.open_ports = port::scan_common_ports(ip).await?;
+        // Port scan (common or extended based on config)
+        device.open_ports = if self.config.use_extended_ports {
+            port::scan_ports_with_concurrency(ip, port::EXTENDED_PORTS, self.config.port_scan_concurrency).await?
+        } else {
+            port::scan_common_ports_with_concurrency(ip, self.config.port_scan_concurrency).await?
+        };
 
         // Identify services from ports
         device.services = port::identify_services(&device.open_ports);

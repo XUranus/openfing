@@ -1,21 +1,31 @@
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useScan } from "../context/ScanContext";
-import { Wifi, Monitor, Shield, Activity, AlertCircle, ShieldAlert } from "lucide-react";
+import { Wifi, Monitor, Shield, Activity, AlertCircle, ShieldAlert, Bell, X } from "lucide-react";
+import KpiCard from "../components/KpiCard";
+import GlassTable from "../components/GlassTable";
+import { useTranslation } from "../i18n";
 
 export default function Dashboard() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
   const {
     devices,
     interfaces,
     selectedInterface,
     scanning,
+    scanMessage,
     error,
     lastScanTime,
     needsElevation,
+    notifications,
+    requestElevation,
     loadInterfaces,
     setSelectedInterface,
     startScan,
     checkPermissions,
     clearError,
+    dismissNotification,
   } = useScan();
 
   useEffect(() => {
@@ -24,11 +34,12 @@ export default function Dashboard() {
   }, [checkPermissions, loadInterfaces]);
 
   const onlineDevices = devices.filter((d) => d.status === "online").length;
+  const unknownDevices = devices.filter((d) => !d.vendor).length;
 
   return (
     <div className="dashboard">
       <header className="page-header">
-        <h2>Dashboard</h2>
+        <h2>{t("dashboard.title")}</h2>
         <div className="header-actions">
           {interfaces.length > 0 && (
             <select
@@ -46,118 +57,123 @@ export default function Dashboard() {
               ))}
             </select>
           )}
-          <button className="btn btn-primary" onClick={startScan} disabled={scanning || interfaces.length === 0}>
-            {scanning ? "Scanning..." : "Scan Network"}
+          <button
+            className="btn btn-primary"
+            onClick={startScan}
+            disabled={scanning || interfaces.length === 0}
+          >
+            {scanning ? (
+              <>
+                <Activity className="spin" size={14} />
+                {scanMessage || t("dashboard.scanning")}
+              </>
+            ) : (
+              t("dashboard.scanNetwork")
+            )}
           </button>
         </div>
       </header>
 
-      {/* Permission warning banner */}
       {needsElevation && (
         <div className="permission-banner">
-          <ShieldAlert size={20} />
+          <ShieldAlert size={18} />
           <div className="permission-info">
-            <strong>Elevated permissions required</strong>
-            <p>Network scanning needs raw socket access. Run this in your terminal, then restart the app:</p>
-            <code className="permission-cmd">{"sudo setcap cap_net_raw,cap_net_admin+ep $(which openfing-desktop 2>/dev/null || echo '/path/to/openfing-desktop')"}</code>
-            <p className="permission-hint">Or run the app with: <code>{"sudo -E cargo tauri dev"}</code></p>
+            <strong>{t("dashboard.elevationRequired")}</strong>
+            <p>{t("dashboard.elevationHint")}</p>
           </div>
+          <button className="permission-btn" onClick={requestElevation}>
+            {t("dashboard.grantPermission")}
+          </button>
           <button className="error-dismiss" onClick={() => checkPermissions()}>×</button>
         </div>
       )}
 
       {error && (
         <div className="error-banner">
-          <AlertCircle size={16} />
+          <AlertCircle size={14} />
           <span>{error}</span>
           <button className="error-dismiss" onClick={clearError}>×</button>
         </div>
       )}
 
+      {notifications.length > 0 && (
+        <div className="notification-stack">
+          {notifications.slice(-5).map((n) => (
+            <div key={n.id} className={`notification-toast notification-${n.type}`}>
+              <Bell size={13} />
+              <span>{n.message}</span>
+              <button className="notification-dismiss" onClick={() => dismissNotification(n.id)}>
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon">
-            <Monitor size={24} />
-          </div>
-          <div className="stat-info">
-            <span className="stat-value">{devices.length}</span>
-            <span className="stat-label">Total Devices</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon online">
-            <Wifi size={24} />
-          </div>
-          <div className="stat-info">
-            <span className="stat-value">{onlineDevices}</span>
-            <span className="stat-label">Online</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon">
-            <Shield size={24} />
-          </div>
-          <div className="stat-info">
-            <span className="stat-value">
-              {devices.filter((d) => !d.vendor).length}
-            </span>
-            <span className="stat-label">Unknown Devices</span>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon">
-            <Activity size={24} />
-          </div>
-          <div className="stat-info">
-            <span className="stat-value">{interfaces.length}</span>
-            <span className="stat-label">Interfaces</span>
-          </div>
-        </div>
+        <KpiCard
+          icon={<Monitor size={18} />}
+          value={devices.length}
+          label={t("dashboard.totalDevices")}
+          index={0}
+        />
+        <KpiCard
+          icon={<Wifi size={18} />}
+          value={onlineDevices}
+          label={t("dashboard.online")}
+          iconClass="online"
+          index={1}
+        />
+        <KpiCard
+          icon={<Shield size={18} />}
+          value={unknownDevices}
+          label={t("dashboard.unknownDevices")}
+          iconClass={unknownDevices > 0 ? "warning" : ""}
+          index={2}
+        />
+        <KpiCard
+          icon={<Activity size={18} />}
+          value={interfaces.length}
+          label={t("dashboard.interfaces")}
+          index={3}
+        />
       </div>
 
       {lastScanTime && (
         <div className="scan-info">
-          Last scan: {lastScanTime.toLocaleTimeString()}
+          {t("dashboard.lastScan", { time: lastScanTime.toLocaleTimeString() })}
         </div>
       )}
 
       <div className="recent-devices">
-        <h3>Recent Devices</h3>
+        <h3>{t("dashboard.recentDevices")}</h3>
         {devices.length === 0 ? (
           <p className="empty-state">
-            No devices found. Click "Scan Network" to discover devices.
+            {t("dashboard.noDevices")}
           </p>
         ) : (
-          <table className="device-table">
-            <thead>
-              <tr>
-                <th>IP Address</th>
-                <th>Hostname</th>
-                <th>Vendor</th>
-                <th>Type</th>
-                <th>Ports</th>
-                <th>Status</th>
+          <GlassTable headers={[t("table.ipAddress"), t("table.hostname"), t("table.vendor"), t("table.type"), t("table.ports"), t("table.status")]}>
+            {devices.slice(0, 10).map((device) => (
+              <tr
+                key={device.ip}
+                style={{ cursor: "pointer" }}
+                onClick={() => navigate(`/devices/${device.ip}`)}
+              >
+                <td className="mono">{device.ip}</td>
+                <td>{device.hostname || "—"}</td>
+                <td>{device.vendor || "—"}</td>
+                <td>
+                  <span className="badge">{device.device_type}</span>
+                </td>
+                <td>{device.open_ports.length > 0 ? device.open_ports.length : "—"}</td>
+                <td>
+                  <span className={`status ${device.status}`}>
+                    {device.status}
+                  </span>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {devices.slice(0, 10).map((device) => (
-                <tr key={device.ip}>
-                  <td className="mono">{device.ip}</td>
-                  <td>{device.hostname || "-"}</td>
-                  <td>{device.vendor || "-"}</td>
-                  <td>
-                    <span className="badge">{device.device_type}</span>
-                  </td>
-                  <td>{device.open_ports.length > 0 ? device.open_ports.length : "-"}</td>
-                  <td>
-                    <span className={`status ${device.status}`}>
-                      {device.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </GlassTable>
         )}
       </div>
     </div>

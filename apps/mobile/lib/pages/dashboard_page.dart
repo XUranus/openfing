@@ -3,8 +3,22 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../providers/scan_provider.dart';
 
-class DashboardPage extends StatelessWidget {
+class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Load interfaces on first build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<ScanProvider>().loadInterfaces();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +46,30 @@ class DashboardPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
+
+              // Interface selector
+              if (scan.interfaces.length > 1) ...[
+                DropdownButtonFormField<Map<String, dynamic>>(
+                  value: scan.selectedInterface,
+                  decoration: const InputDecoration(
+                    labelText: 'Network Interface',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  items: scan.interfaces.map((iface) {
+                    final name = iface['name'] as String? ?? 'unknown';
+                    final ip = iface['ip'] as String? ?? '';
+                    return DropdownMenuItem(
+                      value: iface,
+                      child: Text('$name ($ip)', style: const TextStyle(fontSize: 13)),
+                    );
+                  }).toList(),
+                  onChanged: (iface) {
+                    if (iface != null) scan.selectInterface(iface);
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
 
               // Error banner
               if (scan.error != null) ...[

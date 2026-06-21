@@ -30,8 +30,14 @@ macaddr = "1"
 # HTTP (for speed test)
 reqwest = { version = "0.12", features = ["rustls-tls"], default-features = false }
 
+# Email (SMTP notifications)
+lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-transport"], default-features = false }
+
 # Async
 futures = "0.3"
+
+# Platform (for traceroute raw sockets)
+libc = { workspace = true }
 
 # Concurrency control
 semaphore = "0.2"

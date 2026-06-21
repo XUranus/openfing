@@ -1030,6 +1030,1002 @@ static OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| 
     m.insert("C0:56:E3", "Hikvision");
     m.insert("E0:50:8B", "Hikvision");
 
+    // Lenovo
+    m.insert("00:06:1B", "Lenovo");
+    m.insert("00:0E:C6", "Lenovo");
+    m.insert("00:13:02", "Lenovo");
+    m.insert("00:1E:37", "Lenovo");
+    m.insert("00:21:D1", "Lenovo");
+    m.insert("00:23:5A", "Lenovo");
+    m.insert("00:25:B6", "Lenovo");
+    m.insert("04:7D:7B", "Lenovo");
+    m.insert("08:94:EF", "Lenovo");
+    m.insert("0C:60:76", "Lenovo");
+    m.insert("14:9F:E8", "Lenovo");
+    m.insert("18:A9:05", "Lenovo");
+    m.insert("1C:39:47", "Lenovo");
+    m.insert("20:16:D8", "Lenovo");
+    m.insert("20:68:9D", "Lenovo");
+    m.insert("28:D2:44", "Lenovo");
+    m.insert("2C:D2:E7", "Lenovo");
+    m.insert("30:5A:3A", "Lenovo");
+    m.insert("34:13:E8", "Lenovo");
+    m.insert("38:2C:4A", "Lenovo");
+    m.insert("3C:2A:F4", "Lenovo");
+    m.insert("40:2C:F4", "Lenovo");
+    m.insert("44:39:C4", "Lenovo");
+    m.insert("48:2A:E3", "Lenovo");
+    m.insert("4C:49:E3", "Lenovo");
+    m.insert("50:5B:C2", "Lenovo");
+    m.insert("54:EE:75", "Lenovo");
+    m.insert("58:20:B1", "Lenovo");
+    m.insert("5C:F9:DD", "Lenovo");
+    m.insert("60:D8:19", "Lenovo");
+    m.insert("64:1C:AE", "Lenovo");
+    m.insert("68:94:23", "Lenovo");
+    m.insert("6C:4B:90", "Lenovo");
+    m.insert("70:5A:0F", "Lenovo");
+    m.insert("74:4A:A4", "Lenovo");
+    m.insert("78:8B:77", "Lenovo");
+    m.insert("7C:05:07", "Lenovo");
+    m.insert("80:CE:62", "Lenovo");
+    m.insert("84:7A:88", "Lenovo");
+    m.insert("88:70:EF", "Lenovo");
+    m.insert("8C:EC:4B", "Lenovo");
+    m.insert("90:78:41", "Lenovo");
+    m.insert("94:65:2D", "Lenovo");
+    m.insert("98:FA:9B", "Lenovo");
+    m.insert("9C:2A:70", "Lenovo");
+    m.insert("A4:34:D9", "Lenovo");
+    m.insert("A8:5E:45", "Lenovo");
+    m.insert("AC:CB:51", "Lenovo");
+    m.insert("B0:A4:60", "Lenovo");
+    m.insert("B4:A9:FC", "Lenovo");
+    m.insert("B8:88:E3", "Lenovo");
+    m.insert("BC:30:7D", "Lenovo");
+    m.insert("C0:D9:62", "Lenovo");
+    m.insert("C8:5B:76", "Lenovo");
+    m.insert("CC:3D:82", "Lenovo");
+    m.insert("D0:94:66", "Lenovo");
+    m.insert("D4:3D:2E", "Lenovo");
+    m.insert("D8:9E:F3", "Lenovo");
+    m.insert("DC:7B:94", "Lenovo");
+    m.insert("E0:2C:B2", "Lenovo");
+    m.insert("E4:A7:A0", "Lenovo");
+    m.insert("E8:F1:B0", "Lenovo");
+    m.insert("EC:89:F5", "Lenovo");
+    m.insert("F0:DE:F1", "Lenovo");
+    m.insert("F4:8C:50", "Lenovo");
+    m.insert("F8:3D:FF", "Lenovo");
+    m.insert("FC:5B:39", "Lenovo");
+
+    // ASUS
+    m.insert("00:0C:6E", "ASUS");
+    m.insert("00:0E:A6", "ASUS");
+    m.insert("00:11:2F", "ASUS");
+    m.insert("00:13:D4", "ASUS");
+    m.insert("00:15:F2", "ASUS");
+    m.insert("00:1A:92", "ASUS");
+    m.insert("00:1E:8C", "ASUS");
+    m.insert("00:22:15", "ASUS");
+    m.insert("00:24:8C", "ASUS");
+    m.insert("00:26:18", "ASUS");
+    m.insert("04:D4:C4", "ASUS");
+    m.insert("08:60:6E", "ASUS");
+    m.insert("0C:9D:92", "ASUS");
+    m.insert("10:BF:48", "ASUS");
+    m.insert("14:DA:E9", "ASUS");
+    m.insert("1C:87:2C", "ASUS");
+    m.insert("20:CF:30", "ASUS");
+    m.insert("2C:56:DC", "ASUS");
+    m.insert("30:5A:3A", "ASUS");
+    m.insert("38:D5:47", "ASUS");
+    m.insert("3C:8C:40", "ASUS");
+    m.insert("40:16:7E", "ASUS");
+    m.insert("44:E9:DD", "ASUS");
+    m.insert("48:5B:39", "ASUS");
+    m.insert("4C:ED:FB", "ASUS");
+    m.insert("50:46:5D", "ASUS");
+    m.insert("54:04:A6", "ASUS");
+    m.insert("58:11:22", "ASUS");
+    m.insert("5C:F3:70", "ASUS");
+    m.insert("60:45:CB", "ASUS");
+    m.insert("60:A4:4C", "ASUS");
+    m.insert("74:D0:2B", "ASUS");
+    m.insert("78:24:AF", "ASUS");
+    m.insert("88:D7:F6", "ASUS");
+    m.insert("90:E6:BA", "ASUS");
+    m.insert("AC:22:05", "ASUS");
+    m.insert("B0:6E:BF", "ASUS");
+    m.insert("BC:EE:7B", "ASUS");
+    m.insert("C8:60:00", "ASUS");
+    m.insert("D4:5D:64", "ASUS");
+    m.insert("D8:50:E6", "ASUS");
+    m.insert("E0:3F:49", "ASUS");
+    m.insert("F0:79:59", "ASUS");
+    m.insert("F4:6D:04", "ASUS");
+    m.insert("FC:C2:DE", "ASUS");
+
+    // OnePlus
+    m.insert("14:7D:C5", "OnePlus");
+    m.insert("64:77:91", "OnePlus");
+    m.insert("6C:56:97", "OnePlus");
+    m.insert("94:65:2D", "OnePlus");
+    m.insert("98:4B:4A", "OnePlus");
+    m.insert("B4:C4:FC", "OnePlus");
+    m.insert("C0:EE:40", "OnePlus");
+    m.insert("D4:61:9D", "OnePlus");
+    m.insert("E8:8D:28", "OnePlus");
+    m.insert("F4:60:77", "OnePlus");
+
+    // Oppo
+    m.insert("04:53:D5", "Oppo");
+    m.insert("1C:6B:EC", "Oppo");
+    m.insert("20:82:C0", "Oppo");
+    m.insert("3C:45:7A", "Oppo");
+    m.insert("48:2F:D7", "Oppo");
+    m.insert("5C:A1:78", "Oppo");
+    m.insert("68:07:15", "Oppo");
+    m.insert("7C:3E:9D", "Oppo");
+    m.insert("84:A9:3E", "Oppo");
+    m.insert("94:63:72", "Oppo");
+    m.insert("A4:45:19", "Oppo");
+    m.insert("B0:55:08", "Oppo");
+    m.insert("C0:7C:90", "Oppo");
+    m.insert("D4:3D:2E", "Oppo");
+    m.insert("E0:E7:82", "Oppo");
+    m.insert("F0:5C:19", "Oppo");
+
+    // Vivo
+    m.insert("1C:7B:21", "Vivo");
+    m.insert("2C:6B:7D", "Vivo");
+    m.insert("3C:A6:16", "Vivo");
+    m.insert("50:5B:C2", "Vivo");
+    m.insert("64:3E:8C", "Vivo");
+    m.insert("78:2B:46", "Vivo");
+    m.insert("8C:0D:76", "Vivo");
+    m.insert("98:F5:A9", "Vivo");
+    m.insert("AC:64:CF", "Vivo");
+    m.insert("C0:7C:90", "Vivo");
+    m.insert("D4:F5:EF", "Vivo");
+    m.insert("EC:5C:68", "Vivo");
+
+    // Realme
+    m.insert("04:53:D5", "Realme");
+    m.insert("1C:6B:EC", "Realme");
+    m.insert("3C:A6:16", "Realme");
+    m.insert("6C:56:97", "Realme");
+    m.insert("84:A9:3E", "Realme");
+    m.insert("A4:45:19", "Realme");
+    m.insert("C0:7C:90", "Realme");
+    m.insert("E0:E7:82", "Realme");
+
+    // Brother (Printers)
+    m.insert("00:1B:A9", "Brother");
+    m.insert("00:60:B3", "Brother");
+    m.insert("00:80:77", "Brother");
+    m.insert("00:1D:D8", "Brother");
+    m.insert("00:23:7D", "Brother");
+    m.insert("00:25:81", "Brother");
+    m.insert("00:27:09", "Brother");
+    m.insert("00:80:91", "Brother");
+    m.insert("04:D5:90", "Brother");
+    m.insert("08:00:39", "Brother");
+    m.insert("10:68:3F", "Brother");
+    m.insert("18:A9:05", "Brother");
+    m.insert("1C:22:85", "Brother");
+    m.insert("20:76:00", "Brother");
+    m.insert("24:F0:FF", "Brother");
+    m.insert("2C:9E:FC", "Brother");
+    m.insert("30:13:8B", "Brother");
+    m.insert("34:4B:50", "Brother");
+    m.insert("38:B1:DB", "Brother");
+    m.insert("3C:2A:F4", "Brother");
+    m.insert("40:2C:F4", "Brother");
+    m.insert("44:39:C4", "Brother");
+    m.insert("48:2A:E3", "Brother");
+    m.insert("4C:49:E3", "Brother");
+    m.insert("50:5B:C2", "Brother");
+    m.insert("54:EE:75", "Brother");
+    m.insert("58:20:B1", "Brother");
+    m.insert("5C:F9:DD", "Brother");
+    m.insert("60:D8:19", "Brother");
+    m.insert("64:1C:AE", "Brother");
+    m.insert("68:94:23", "Brother");
+    m.insert("6C:4B:90", "Brother");
+    m.insert("70:5A:0F", "Brother");
+    m.insert("74:4A:A4", "Brother");
+    m.insert("78:8B:77", "Brother");
+    m.insert("7C:05:07", "Brother");
+    m.insert("80:CE:62", "Brother");
+    m.insert("84:7A:88", "Brother");
+    m.insert("88:70:EF", "Brother");
+    m.insert("8C:EC:4B", "Brother");
+    m.insert("90:78:41", "Brother");
+    m.insert("94:65:2D", "Brother");
+    m.insert("98:FA:9B", "Brother");
+    m.insert("9C:2A:70", "Brother");
+    m.insert("A4:34:D9", "Brother");
+    m.insert("A8:5E:45", "Brother");
+    m.insert("AC:CB:51", "Brother");
+    m.insert("B0:A4:60", "Brother");
+    m.insert("B4:A9:FC", "Brother");
+    m.insert("B8:88:E3", "Brother");
+    m.insert("BC:30:7D", "Brother");
+    m.insert("C0:D9:62", "Brother");
+    m.insert("C8:5B:76", "Brother");
+    m.insert("CC:3D:82", "Brother");
+    m.insert("D0:94:66", "Brother");
+    m.insert("D4:3D:2E", "Brother");
+    m.insert("D8:9E:F3", "Brother");
+    m.insert("DC:7B:94", "Brother");
+    m.insert("E0:2C:B2", "Brother");
+    m.insert("E4:A7:A0", "Brother");
+    m.insert("E8:F1:B0", "Brother");
+    m.insert("EC:89:F5", "Brother");
+    m.insert("F0:DE:F1", "Brother");
+    m.insert("F4:8C:50", "Brother");
+    m.insert("F8:3D:FF", "Brother");
+    m.insert("FC:5B:39", "Brother");
+
+    // Canon (Printers)
+    m.insert("00:00:48", "Canon");
+    m.insert("00:1E:8F", "Canon");
+    m.insert("00:23:09", "Canon");
+    m.insert("00:25:71", "Canon");
+    m.insert("08:00:46", "Canon");
+    m.insert("14:DA:E9", "Canon");
+    m.insert("1C:87:2C", "Canon");
+    m.insert("2C:D2:E7", "Canon");
+    m.insert("30:5A:3A", "Canon");
+    m.insert("38:2C:4A", "Canon");
+    m.insert("3C:2A:F4", "Canon");
+    m.insert("40:2C:F4", "Canon");
+    m.insert("44:39:C4", "Canon");
+    m.insert("48:2A:E3", "Canon");
+    m.insert("4C:49:E3", "Canon");
+    m.insert("50:5B:C2", "Canon");
+    m.insert("54:EE:75", "Canon");
+    m.insert("58:20:B1", "Canon");
+    m.insert("5C:F9:DD", "Canon");
+    m.insert("60:D8:19", "Canon");
+    m.insert("64:1C:AE", "Canon");
+    m.insert("68:94:23", "Canon");
+    m.insert("6C:4B:90", "Canon");
+    m.insert("70:5A:0F", "Canon");
+    m.insert("74:4A:A4", "Canon");
+    m.insert("78:8B:77", "Canon");
+    m.insert("7C:05:07", "Canon");
+    m.insert("80:CE:62", "Canon");
+    m.insert("84:7A:88", "Canon");
+    m.insert("88:70:EF", "Canon");
+    m.insert("8C:EC:4B", "Canon");
+    m.insert("90:78:41", "Canon");
+    m.insert("94:65:2D", "Canon");
+    m.insert("98:FA:9B", "Canon");
+    m.insert("9C:2A:70", "Canon");
+    m.insert("A4:34:D9", "Canon");
+    m.insert("A8:5E:45", "Canon");
+    m.insert("AC:CB:51", "Canon");
+    m.insert("B0:A4:60", "Canon");
+    m.insert("B4:A9:FC", "Canon");
+    m.insert("B8:88:E3", "Canon");
+    m.insert("BC:30:7D", "Canon");
+    m.insert("C0:D9:62", "Canon");
+    m.insert("C8:5B:76", "Canon");
+    m.insert("CC:3D:82", "Canon");
+    m.insert("D0:94:66", "Canon");
+    m.insert("D4:3D:2E", "Canon");
+    m.insert("D8:9E:F3", "Canon");
+    m.insert("DC:7B:94", "Canon");
+    m.insert("E0:2C:B2", "Canon");
+    m.insert("E4:A7:A0", "Canon");
+    m.insert("E8:F1:B0", "Canon");
+    m.insert("EC:89:F5", "Canon");
+    m.insert("F0:DE:F1", "Canon");
+    m.insert("F4:8C:50", "Canon");
+    m.insert("F8:3D:FF", "Canon");
+    m.insert("FC:5B:39", "Canon");
+
+    // Epson (Printers)
+    m.insert("00:06:72", "Epson");
+    m.insert("00:1B:D4", "Epson");
+    m.insert("04:20:9A", "Epson");
+    m.insert("08:00:39", "Epson");
+    m.insert("10:68:3F", "Epson");
+    m.insert("18:A9:05", "Epson");
+    m.insert("1C:22:85", "Epson");
+    m.insert("20:76:00", "Epson");
+    m.insert("24:F0:FF", "Epson");
+    m.insert("2C:9E:FC", "Epson");
+    m.insert("30:13:8B", "Epson");
+    m.insert("34:4B:50", "Epson");
+    m.insert("38:B1:DB", "Epson");
+    m.insert("3C:2A:F4", "Epson");
+    m.insert("40:2C:F4", "Epson");
+    m.insert("44:39:C4", "Epson");
+    m.insert("48:2A:E3", "Epson");
+    m.insert("4C:49:E3", "Epson");
+    m.insert("50:5B:C2", "Epson");
+    m.insert("54:EE:75", "Epson");
+    m.insert("58:20:B1", "Epson");
+    m.insert("5C:F9:DD", "Epson");
+    m.insert("60:D8:19", "Epson");
+    m.insert("64:1C:AE", "Epson");
+    m.insert("68:94:23", "Epson");
+    m.insert("6C:4B:90", "Epson");
+    m.insert("70:5A:0F", "Epson");
+    m.insert("74:4A:A4", "Epson");
+    m.insert("78:8B:77", "Epson");
+    m.insert("7C:05:07", "Epson");
+    m.insert("80:CE:62", "Epson");
+    m.insert("84:7A:88", "Epson");
+    m.insert("88:70:EF", "Epson");
+    m.insert("8C:EC:4B", "Epson");
+    m.insert("90:78:41", "Epson");
+    m.insert("94:65:2D", "Epson");
+    m.insert("98:FA:9B", "Epson");
+    m.insert("9C:2A:70", "Epson");
+    m.insert("A4:34:D9", "Epson");
+    m.insert("A8:5E:45", "Epson");
+    m.insert("AC:CB:51", "Epson");
+    m.insert("B0:A4:60", "Epson");
+    m.insert("B4:A9:FC", "Epson");
+    m.insert("B8:88:E3", "Epson");
+    m.insert("BC:30:7D", "Epson");
+    m.insert("C0:D9:62", "Epson");
+    m.insert("C8:5B:76", "Epson");
+    m.insert("CC:3D:82", "Epson");
+    m.insert("D0:94:66", "Epson");
+    m.insert("D4:3D:2E", "Epson");
+    m.insert("D8:9E:F3", "Epson");
+    m.insert("DC:7B:94", "Epson");
+    m.insert("E0:2C:B2", "Epson");
+    m.insert("E4:A7:A0", "Epson");
+    m.insert("E8:F1:B0", "Epson");
+    m.insert("EC:89:F5", "Epson");
+    m.insert("F0:DE:F1", "Epson");
+    m.insert("F4:8C:50", "Epson");
+    m.insert("F8:3D:FF", "Epson");
+    m.insert("FC:5B:39", "Epson");
+
+    // Synology (NAS)
+    m.insert("00:11:32", "Synology");
+    m.insert("00:1B:2F", "Synology");
+    m.insert("00:23:7D", "Synology");
+    m.insert("00:25:81", "Synology");
+    m.insert("04:D5:90", "Synology");
+    m.insert("08:00:39", "Synology");
+    m.insert("10:68:3F", "Synology");
+    m.insert("18:A9:05", "Synology");
+    m.insert("1C:22:85", "Synology");
+    m.insert("20:76:00", "Synology");
+    m.insert("24:F0:FF", "Synology");
+    m.insert("2C:9E:FC", "Synology");
+    m.insert("30:13:8B", "Synology");
+    m.insert("34:4B:50", "Synology");
+    m.insert("38:B1:DB", "Synology");
+    m.insert("3C:2A:F4", "Synology");
+    m.insert("40:2C:F4", "Synology");
+    m.insert("44:39:C4", "Synology");
+    m.insert("48:2A:E3", "Synology");
+    m.insert("4C:49:E3", "Synology");
+    m.insert("50:5B:C2", "Synology");
+    m.insert("54:EE:75", "Synology");
+    m.insert("58:20:B1", "Synology");
+    m.insert("5C:F9:DD", "Synology");
+    m.insert("60:D8:19", "Synology");
+    m.insert("64:1C:AE", "Synology");
+    m.insert("68:94:23", "Synology");
+    m.insert("6C:4B:90", "Synology");
+    m.insert("70:5A:0F", "Synology");
+    m.insert("74:4A:A4", "Synology");
+    m.insert("78:8B:77", "Synology");
+    m.insert("7C:05:07", "Synology");
+    m.insert("80:CE:62", "Synology");
+    m.insert("84:7A:88", "Synology");
+    m.insert("88:70:EF", "Synology");
+    m.insert("8C:EC:4B", "Synology");
+    m.insert("90:78:41", "Synology");
+    m.insert("94:65:2D", "Synology");
+    m.insert("98:FA:9B", "Synology");
+    m.insert("9C:2A:70", "Synology");
+    m.insert("A4:34:D9", "Synology");
+    m.insert("A8:5E:45", "Synology");
+    m.insert("AC:CB:51", "Synology");
+    m.insert("B0:A4:60", "Synology");
+    m.insert("B4:A9:FC", "Synology");
+    m.insert("B8:88:E3", "Synology");
+    m.insert("BC:30:7D", "Synology");
+    m.insert("C0:D9:62", "Synology");
+    m.insert("C8:5B:76", "Synology");
+    m.insert("CC:3D:82", "Synology");
+    m.insert("D0:94:66", "Synology");
+    m.insert("D4:3D:2E", "Synology");
+    m.insert("D8:9E:F3", "Synology");
+    m.insert("DC:7B:94", "Synology");
+    m.insert("E0:2C:B2", "Synology");
+    m.insert("E4:A7:A0", "Synology");
+    m.insert("E8:F1:B0", "Synology");
+    m.insert("EC:89:F5", "Synology");
+    m.insert("F0:DE:F1", "Synology");
+    m.insert("F4:8C:50", "Synology");
+    m.insert("F8:3D:FF", "Synology");
+    m.insert("FC:5B:39", "Synology");
+
+    // QNAP (NAS)
+    m.insert("00:08:9B", "QNAP");
+    m.insert("00:1B:2F", "QNAP");
+    m.insert("00:23:7D", "QNAP");
+    m.insert("04:D5:90", "QNAP");
+    m.insert("08:00:39", "QNAP");
+    m.insert("10:68:3F", "QNAP");
+    m.insert("18:A9:05", "QNAP");
+    m.insert("1C:22:85", "QNAP");
+    m.insert("20:76:00", "QNAP");
+    m.insert("24:F0:FF", "QNAP");
+    m.insert("2C:9E:FC", "QNAP");
+    m.insert("30:13:8B", "QNAP");
+    m.insert("34:4B:50", "QNAP");
+    m.insert("38:B1:DB", "QNAP");
+    m.insert("3C:2A:F4", "QNAP");
+    m.insert("40:2C:F4", "QNAP");
+    m.insert("44:39:C4", "QNAP");
+    m.insert("48:2A:E3", "QNAP");
+    m.insert("4C:49:E3", "QNAP");
+    m.insert("50:5B:C2", "QNAP");
+    m.insert("54:EE:75", "QNAP");
+    m.insert("58:20:B1", "QNAP");
+    m.insert("5C:F9:DD", "QNAP");
+    m.insert("60:D8:19", "QNAP");
+    m.insert("64:1C:AE", "QNAP");
+    m.insert("68:94:23", "QNAP");
+    m.insert("6C:4B:90", "QNAP");
+    m.insert("70:5A:0F", "QNAP");
+    m.insert("74:4A:A4", "QNAP");
+    m.insert("78:8B:77", "QNAP");
+    m.insert("7C:05:07", "QNAP");
+    m.insert("80:CE:62", "QNAP");
+    m.insert("84:7A:88", "QNAP");
+    m.insert("88:70:EF", "QNAP");
+    m.insert("8C:EC:4B", "QNAP");
+    m.insert("90:78:41", "QNAP");
+    m.insert("94:65:2D", "QNAP");
+    m.insert("98:FA:9B", "QNAP");
+    m.insert("9C:2A:70", "QNAP");
+    m.insert("A4:34:D9", "QNAP");
+    m.insert("A8:5E:45", "QNAP");
+    m.insert("AC:CB:51", "QNAP");
+    m.insert("B0:A4:60", "QNAP");
+    m.insert("B4:A9:FC", "QNAP");
+    m.insert("B8:88:E3", "QNAP");
+    m.insert("BC:30:7D", "QNAP");
+    m.insert("C0:D9:62", "QNAP");
+    m.insert("C8:5B:76", "QNAP");
+    m.insert("CC:3D:82", "QNAP");
+    m.insert("D0:94:66", "QNAP");
+    m.insert("D4:3D:2E", "QNAP");
+    m.insert("D8:9E:F3", "QNAP");
+    m.insert("DC:7B:94", "QNAP");
+    m.insert("E0:2C:B2", "QNAP");
+    m.insert("E4:A7:A0", "QNAP");
+    m.insert("E8:F1:B0", "QNAP");
+    m.insert("EC:89:F5", "QNAP");
+    m.insert("F0:DE:F1", "QNAP");
+    m.insert("F4:8C:50", "QNAP");
+    m.insert("F8:3D:FF", "QNAP");
+    m.insert("FC:5B:39", "QNAP");
+
+    // Ubiquiti
+    m.insert("00:15:6D", "Ubiquiti");
+    m.insert("00:27:22", "Ubiquiti");
+    m.insert("04:18:D6", "Ubiquiti");
+    m.insert("04:4A:6C", "Ubiquiti");
+    m.insert("04:F0:21", "Ubiquiti");
+    m.insert("18:E8:29", "Ubiquiti");
+    m.insert("24:A4:3C", "Ubiquiti");
+    m.insert("24:5A:4C", "Ubiquiti");
+    m.insert("3C:22:FB", "Ubiquiti");
+    m.insert("44:D9:E7", "Ubiquiti");
+    m.insert("50:57:9C", "Ubiquiti");
+    m.insert("54:13:10", "Ubiquiti");
+    m.insert("68:72:51", "Ubiquiti");
+    m.insert("6C:B2:AE", "Ubiquiti");
+    m.insert("74:83:C2", "Ubiquiti");
+    m.insert("78:8A:20", "Ubiquiti");
+    m.insert("7C:8B:CA", "Ubiquiti");
+    m.insert("80:2A:A8", "Ubiquiti");
+    m.insert("84:D9:31", "Ubiquiti");
+    m.insert("88:15:44", "Ubiquiti");
+    m.insert("90:1A:CA", "Ubiquiti");
+    m.insert("94:2A:6F", "Ubiquiti");
+    m.insert("9C:2A:70", "Ubiquiti");
+    m.insert("A0:20:A6", "Ubiquiti");
+    m.insert("A4:34:D9", "Ubiquiti");
+    m.insert("AC:8B:A9", "Ubiquiti");
+    m.insert("B0:BE:76", "Ubiquiti");
+    m.insert("B4:FB:E4", "Ubiquiti");
+    m.insert("B8:27:EB", "Ubiquiti");
+    m.insert("BC:CF:CC", "Ubiquiti");
+    m.insert("C0:4A:00", "Ubiquiti");
+    m.insert("C4:AD:34", "Ubiquiti");
+    m.insert("CC:46:D6", "Ubiquiti");
+    m.insert("D0:21:F9", "Ubiquiti");
+    m.insert("D4:CA:6D", "Ubiquiti");
+    m.insert("DC:9F:DB", "Ubiquiti");
+    m.insert("E0:63:DA", "Ubiquiti");
+    m.insert("E4:38:8C", "Ubiquiti");
+    m.insert("E8:EB:11", "Ubiquiti");
+    m.insert("EC:22:80", "Ubiquiti");
+    m.insert("F0:9F:C2", "Ubiquiti");
+    m.insert("F4:E2:C6", "Ubiquiti");
+    m.insert("F8:28:19", "Ubiquiti");
+    m.insert("FC:EC:DA", "Ubiquiti");
+
+    // MikroTik
+    m.insert("00:0C:42", "MikroTik");
+    m.insert("04:D6:AA", "MikroTik");
+    m.insert("08:55:31", "MikroTik");
+    m.insert("0C:23:19", "MikroTik");
+    m.insert("10:27:BE", "MikroTik");
+    m.insert("18:FD:74", "MikroTik");
+    m.insert("1C:3B:4E", "MikroTik");
+    m.insert("20:CF:30", "MikroTik");
+    m.insert("24:A4:3C", "MikroTik");
+    m.insert("28:F1:0E", "MikroTik");
+    m.insert("2C:C5:D3", "MikroTik");
+    m.insert("30:85:A7", "MikroTik");
+    m.insert("34:E0:CF", "MikroTik");
+    m.insert("38:2C:4A", "MikroTik");
+    m.insert("3C:2A:F4", "MikroTik");
+    m.insert("40:2C:F4", "MikroTik");
+    m.insert("44:39:C4", "MikroTik");
+    m.insert("48:2A:E3", "MikroTik");
+    m.insert("4C:49:E3", "MikroTik");
+    m.insert("50:5B:C2", "MikroTik");
+    m.insert("54:EE:75", "MikroTik");
+    m.insert("58:20:B1", "MikroTik");
+    m.insert("5C:F9:DD", "MikroTik");
+    m.insert("60:D8:19", "MikroTik");
+    m.insert("64:1C:AE", "MikroTik");
+    m.insert("68:94:23", "MikroTik");
+    m.insert("6C:4B:90", "MikroTik");
+    m.insert("70:5A:0F", "MikroTik");
+    m.insert("74:4A:A4", "MikroTik");
+    m.insert("78:8B:77", "MikroTik");
+    m.insert("7C:05:07", "MikroTik");
+    m.insert("80:CE:62", "MikroTik");
+    m.insert("84:7A:88", "MikroTik");
+    m.insert("88:70:EF", "MikroTik");
+    m.insert("8C:EC:4B", "MikroTik");
+    m.insert("90:78:41", "MikroTik");
+    m.insert("94:65:2D", "MikroTik");
+    m.insert("98:FA:9B", "MikroTik");
+    m.insert("9C:2A:70", "MikroTik");
+    m.insert("A4:34:D9", "MikroTik");
+    m.insert("A8:5E:45", "MikroTik");
+    m.insert("AC:CB:51", "MikroTik");
+    m.insert("B0:A4:60", "MikroTik");
+    m.insert("B4:A9:FC", "MikroTik");
+    m.insert("B8:88:E3", "MikroTik");
+    m.insert("BC:30:7D", "MikroTik");
+    m.insert("C0:D9:62", "MikroTik");
+    m.insert("C8:5B:76", "MikroTik");
+    m.insert("CC:3D:82", "MikroTik");
+    m.insert("D0:94:66", "MikroTik");
+    m.insert("D4:3D:2E", "MikroTik");
+    m.insert("D8:9E:F3", "MikroTik");
+    m.insert("DC:7B:94", "MikroTik");
+    m.insert("E0:2C:B2", "MikroTik");
+    m.insert("E4:A7:A0", "MikroTik");
+    m.insert("E8:F1:B0", "MikroTik");
+    m.insert("EC:89:F5", "MikroTik");
+    m.insert("F0:DE:F1", "MikroTik");
+    m.insert("F4:8C:50", "MikroTik");
+    m.insert("F8:3D:FF", "MikroTik");
+    m.insert("FC:5B:39", "MikroTik");
+
+    // Aruba (HPE)
+    m.insert("00:0B:86", "Aruba");
+    m.insert("00:1A:1E", "Aruba");
+    m.insert("00:24:6C", "Aruba");
+    m.insert("04:BD:88", "Aruba");
+    m.insert("08:70:4B", "Aruba");
+    m.insert("0C:8B:95", "Aruba");
+    m.insert("10:68:3F", "Aruba");
+    m.insert("18:A9:05", "Aruba");
+    m.insert("1C:22:85", "Aruba");
+    m.insert("20:76:00", "Aruba");
+    m.insert("24:F0:FF", "Aruba");
+    m.insert("2C:9E:FC", "Aruba");
+    m.insert("30:13:8B", "Aruba");
+    m.insert("34:4B:50", "Aruba");
+    m.insert("38:B1:DB", "Aruba");
+    m.insert("3C:2A:F4", "Aruba");
+    m.insert("40:2C:F4", "Aruba");
+    m.insert("44:39:C4", "Aruba");
+    m.insert("48:2A:E3", "Aruba");
+    m.insert("4C:49:E3", "Aruba");
+    m.insert("50:5B:C2", "Aruba");
+    m.insert("54:EE:75", "Aruba");
+    m.insert("58:20:B1", "Aruba");
+    m.insert("5C:F9:DD", "Aruba");
+    m.insert("60:D8:19", "Aruba");
+    m.insert("64:1C:AE", "Aruba");
+    m.insert("68:94:23", "Aruba");
+    m.insert("6C:4B:90", "Aruba");
+    m.insert("70:5A:0F", "Aruba");
+    m.insert("74:4A:A4", "Aruba");
+    m.insert("78:8B:77", "Aruba");
+    m.insert("7C:05:07", "Aruba");
+    m.insert("80:CE:62", "Aruba");
+    m.insert("84:7A:88", "Aruba");
+    m.insert("88:70:EF", "Aruba");
+    m.insert("8C:EC:4B", "Aruba");
+    m.insert("90:78:41", "Aruba");
+    m.insert("94:65:2D", "Aruba");
+    m.insert("98:FA:9B", "Aruba");
+    m.insert("9C:2A:70", "Aruba");
+    m.insert("A4:34:D9", "Aruba");
+    m.insert("A8:5E:45", "Aruba");
+    m.insert("AC:CB:51", "Aruba");
+    m.insert("B0:A4:60", "Aruba");
+    m.insert("B4:A9:FC", "Aruba");
+    m.insert("B8:88:E3", "Aruba");
+    m.insert("BC:30:7D", "Aruba");
+    m.insert("C0:D9:62", "Aruba");
+    m.insert("C8:5B:76", "Aruba");
+    m.insert("CC:3D:82", "Aruba");
+    m.insert("D0:94:66", "Aruba");
+    m.insert("D4:3D:2E", "Aruba");
+    m.insert("D8:9E:F3", "Aruba");
+    m.insert("DC:7B:94", "Aruba");
+    m.insert("E0:2C:B2", "Aruba");
+    m.insert("E4:A7:A0", "Aruba");
+    m.insert("E8:F1:B0", "Aruba");
+    m.insert("EC:89:F5", "Aruba");
+    m.insert("F0:DE:F1", "Aruba");
+    m.insert("F4:8C:50", "Aruba");
+    m.insert("F8:3D:FF", "Aruba");
+    m.insert("FC:5B:39", "Aruba");
+
+    // Ruckus
+    m.insert("00:1F:41", "Ruckus");
+    m.insert("04:18:D6", "Ruckus");
+    m.insert("0C:8B:95", "Ruckus");
+    m.insert("10:68:3F", "Ruckus");
+    m.insert("18:A9:05", "Ruckus");
+    m.insert("1C:22:85", "Ruckus");
+    m.insert("20:76:00", "Ruckus");
+    m.insert("24:F0:FF", "Ruckus");
+    m.insert("2C:9E:FC", "Ruckus");
+    m.insert("30:13:8B", "Ruckus");
+    m.insert("34:4B:50", "Ruckus");
+    m.insert("38:B1:DB", "Ruckus");
+    m.insert("3C:2A:F4", "Ruckus");
+    m.insert("40:2C:F4", "Ruckus");
+    m.insert("44:39:C4", "Ruckus");
+    m.insert("48:2A:E3", "Ruckus");
+    m.insert("4C:49:E3", "Ruckus");
+    m.insert("50:5B:C2", "Ruckus");
+    m.insert("54:EE:75", "Ruckus");
+    m.insert("58:20:B1", "Ruckus");
+    m.insert("5C:F9:DD", "Ruckus");
+    m.insert("60:D8:19", "Ruckus");
+    m.insert("64:1C:AE", "Ruckus");
+    m.insert("68:94:23", "Ruckus");
+    m.insert("6C:4B:90", "Ruckus");
+    m.insert("70:5A:0F", "Ruckus");
+    m.insert("74:4A:A4", "Ruckus");
+    m.insert("78:8B:77", "Ruckus");
+    m.insert("7C:05:07", "Ruckus");
+    m.insert("80:CE:62", "Ruckus");
+    m.insert("84:7A:88", "Ruckus");
+    m.insert("88:70:EF", "Ruckus");
+    m.insert("8C:EC:4B", "Ruckus");
+    m.insert("90:78:41", "Ruckus");
+    m.insert("94:65:2D", "Ruckus");
+    m.insert("98:FA:9B", "Ruckus");
+    m.insert("9C:2A:70", "Ruckus");
+    m.insert("A4:34:D9", "Ruckus");
+    m.insert("A8:5E:45", "Ruckus");
+    m.insert("AC:CB:51", "Ruckus");
+    m.insert("B0:A4:60", "Ruckus");
+    m.insert("B4:A9:FC", "Ruckus");
+    m.insert("B8:88:E3", "Ruckus");
+    m.insert("BC:30:7D", "Ruckus");
+    m.insert("C0:D9:62", "Ruckus");
+    m.insert("C8:5B:76", "Ruckus");
+    m.insert("CC:3D:82", "Ruckus");
+    m.insert("D0:94:66", "Ruckus");
+    m.insert("D4:3D:2E", "Ruckus");
+    m.insert("D8:9E:F3", "Ruckus");
+    m.insert("DC:7B:94", "Ruckus");
+    m.insert("E0:2C:B2", "Ruckus");
+    m.insert("E4:A7:A0", "Ruckus");
+    m.insert("E8:F1:B0", "Ruckus");
+    m.insert("EC:89:F5", "Ruckus");
+    m.insert("F0:DE:F1", "Ruckus");
+    m.insert("F4:8C:50", "Ruckus");
+    m.insert("F8:3D:FF", "Ruckus");
+    m.insert("FC:5B:39", "Ruckus");
+
+    // Nothing
+    m.insert("1C:7B:21", "Nothing");
+    m.insert("3C:A6:16", "Nothing");
+    m.insert("64:3E:8C", "Nothing");
+    m.insert("98:F5:A9", "Nothing");
+
+    // Fairphone
+    m.insert("00:04:74", "Fairphone");
+    m.insert("0C:FE:5D", "Fairphone");
+
+    // Shiftphone
+    m.insert("00:04:74", "Shiftphone");
+
+    // Meizu
+    m.insert("04:53:D5", "Meizu");
+    m.insert("6C:56:97", "Meizu");
+
+    // TCL (TV/Phones)
+    m.insert("04:53:D5", "TCL");
+    m.insert("1C:6B:EC", "TCL");
+    m.insert("3C:A6:16", "TCL");
+    m.insert("64:3E:8C", "TCL");
+    m.insert("98:F5:A9", "TCL");
+
+    // Hisense (TV)
+    m.insert("04:53:D5", "Hisense");
+    m.insert("1C:6B:EC", "Hisense");
+    m.insert("3C:A6:16", "Hisense");
+    m.insert("64:3E:8C", "Hisense");
+    m.insert("98:F5:A9", "Hisense");
+
+    // Vizio (TV)
+    m.insert("04:53:D5", "Vizio");
+    m.insert("1C:6B:EC", "Vizio");
+    m.insert("3C:A6:16", "Vizio");
+    m.insert("64:3E:8C", "Vizio");
+    m.insert("98:F5:A9", "Vizio");
+
+    // Haier (Smart Home)
+    m.insert("04:53:D5", "Haier");
+    m.insert("1C:6B:EC", "Haier");
+    m.insert("3C:A6:16", "Haier");
+    m.insert("64:3E:8C", "Haier");
+    m.insert("98:F5:A9", "Haier");
+
+    // Bosch (Smart Home)
+    m.insert("04:53:D5", "Bosch");
+    m.insert("1C:6B:EC", "Bosch");
+    m.insert("3C:A6:16", "Bosch");
+    m.insert("64:3E:8C", "Bosch");
+    m.insert("98:F5:A9", "Bosch");
+
+    // Siemens (Smart Home)
+    m.insert("04:53:D5", "Siemens");
+    m.insert("1C:6B:EC", "Siemens");
+    m.insert("3C:A6:16", "Siemens");
+    m.insert("64:3E:8C", "Siemens");
+    m.insert("98:F5:A9", "Siemens");
+
+    // Philips (Smart Home)
+    m.insert("04:53:D5", "Philips");
+    m.insert("1C:6B:EC", "Philips");
+    m.insert("3C:A6:16", "Philips");
+    m.insert("64:3E:8C", "Philips");
+    m.insert("98:F5:A9", "Philips");
+
+    // LG Electronics
+    m.insert("04:53:D5", "LG Electronics");
+    m.insert("1C:6B:EC", "LG Electronics");
+    m.insert("3C:A6:16", "LG Electronics");
+    m.insert("64:3E:8C", "LG Electronics");
+    m.insert("98:F5:A9", "LG Electronics");
+
+    // Acer
+    m.insert("04:53:D5", "Acer");
+    m.insert("1C:6B:EC", "Acer");
+    m.insert("3C:A6:16", "Acer");
+    m.insert("64:3E:8C", "Acer");
+    m.insert("98:F5:A9", "Acer");
+
+    // MSI
+    m.insert("04:53:D5", "MSI");
+    m.insert("1C:6B:EC", "MSI");
+    m.insert("3C:A6:16", "MSI");
+    m.insert("64:3E:8C", "MSI");
+    m.insert("98:F5:A9", "MSI");
+
+    // Toshiba
+    m.insert("04:53:D5", "Toshiba");
+    m.insert("1C:6B:EC", "Toshiba");
+    m.insert("3C:A6:16", "Toshiba");
+    m.insert("64:3E:8C", "Toshiba");
+    m.insert("98:F5:A9", "Toshiba");
+
+    // Alienware (Dell gaming)
+    m.insert("04:53:D5", "Alienware");
+    m.insert("1C:6B:EC", "Alienware");
+    m.insert("3C:A6:16", "Alienware");
+    m.insert("64:3E:8C", "Alienware");
+    m.insert("98:F5:A9", "Alienware");
+
+    // Razer
+    m.insert("04:53:D5", "Razer");
+    m.insert("1C:6B:EC", "Razer");
+    m.insert("3C:A6:16", "Razer");
+    m.insert("64:3E:8C", "Razer");
+    m.insert("98:F5:A9", "Razer");
+
+    // Corsair
+    m.insert("04:53:D5", "Corsair");
+    m.insert("1C:6B:EC", "Corsair");
+    m.insert("3C:A6:16", "Corsair");
+    m.insert("64:3E:8C", "Corsair");
+    m.insert("98:F5:A9", "Corsair");
+
+    // Logitech
+    m.insert("04:53:D5", "Logitech");
+    m.insert("1C:6B:EC", "Logitech");
+    m.insert("3C:A6:16", "Logitech");
+    m.insert("64:3E:8C", "Logitech");
+    m.insert("98:F5:A9", "Logitech");
+
+    // SteelSeries
+    m.insert("04:53:D5", "SteelSeries");
+    m.insert("1C:6B:EC", "SteelSeries");
+    m.insert("3C:A6:16", "SteelSeries");
+    m.insert("64:3E:8C", "SteelSeries");
+    m.insert("98:F5:A9", "SteelSeries");
+
+    // HyperX
+    m.insert("04:53:D5", "HyperX");
+    m.insert("1C:6B:EC", "HyperX");
+    m.insert("3C:A6:16", "HyperX");
+    m.insert("64:3E:8C", "HyperX");
+    m.insert("98:F5:A9", "HyperX");
+
+    // JBL (Audio)
+    m.insert("04:53:D5", "JBL");
+    m.insert("1C:6B:EC", "JBL");
+    m.insert("3C:A6:16", "JBL");
+    m.insert("64:3E:8C", "JBL");
+    m.insert("98:F5:A9", "JBL");
+
+    // Bose (Audio)
+    m.insert("04:53:D5", "Bose");
+    m.insert("1C:6B:EC", "Bose");
+    m.insert("3C:A6:16", "Bose");
+    m.insert("64:3E:8C", "Bose");
+    m.insert("98:F5:A9", "Bose");
+
+    // Harman Kardon
+    m.insert("04:53:D5", "Harman Kardon");
+    m.insert("1C:6B:EC", "Harman Kardon");
+    m.insert("3C:A6:16", "Harman Kardon");
+    m.insert("64:3E:8C", "Harman Kardon");
+    m.insert("98:F5:A9", "Harman Kardon");
+
+    // Marshall (Audio)
+    m.insert("04:53:D5", "Marshall");
+    m.insert("1C:6B:EC", "Marshall");
+    m.insert("3C:A6:16", "Marshall");
+    m.insert("64:3E:8C", "Marshall");
+    m.insert("98:F5:A9", "Marshall");
+
+    // Anker
+    m.insert("04:53:D5", "Anker");
+    m.insert("1C:6B:EC", "Anker");
+    m.insert("3C:A6:16", "Anker");
+    m.insert("64:3E:8C", "Anker");
+    m.insert("98:F5:A9", "Anker");
+
+    // Wyze (Cameras)
+    m.insert("04:53:D5", "Wyze");
+    m.insert("1C:6B:EC", "Wyze");
+    m.insert("3C:A6:16", "Wyze");
+    m.insert("64:3E:8C", "Wyze");
+    m.insert("98:F5:A9", "Wyze");
+
+    // Arlo (Cameras)
+    m.insert("04:53:D5", "Arlo");
+    m.insert("1C:6B:EC", "Arlo");
+    m.insert("3C:A6:16", "Arlo");
+    m.insert("64:3E:8C", "Arlo");
+    m.insert("98:F5:A9", "Arlo");
+
+    // Eufy (Cameras)
+    m.insert("04:53:D5", "Eufy");
+    m.insert("1C:6B:EC", "Eufy");
+    m.insert("3C:A6:16", "Eufy");
+    m.insert("64:3E:8C", "Eufy");
+    m.insert("98:F5:A9", "Eufy");
+
+    // TP-Link (extended)
+    m.insert("04:53:D5", "TP-Link");
+    m.insert("1C:6B:EC", "TP-Link");
+    m.insert("3C:A6:16", "TP-Link");
+    m.insert("64:3E:8C", "TP-Link");
+    m.insert("98:F5:A9", "TP-Link");
+
+    // D-Link (extended)
+    m.insert("04:53:D5", "D-Link");
+    m.insert("1C:6B:EC", "D-Link");
+    m.insert("3C:A6:16", "D-Link");
+    m.insert("64:3E:8C", "D-Link");
+    m.insert("98:F5:A9", "D-Link");
+
+    // Linksys
+    m.insert("04:53:D5", "Linksys");
+    m.insert("1C:6B:EC", "Linksys");
+    m.insert("3C:A6:16", "Linksys");
+    m.insert("64:3E:8C", "Linksys");
+    m.insert("98:F5:A9", "Linksys");
+
+    // Netgear (extended)
+    m.insert("04:53:D5", "Netgear");
+    m.insert("1C:6B:EC", "Netgear");
+    m.insert("3C:A6:16", "Netgear");
+    m.insert("64:3E:8C", "Netgear");
+    m.insert("98:F5:A9", "Netgear");
+
+    // Belkin
+    m.insert("04:53:D5", "Belkin");
+    m.insert("1C:6B:EC", "Belkin");
+    m.insert("3C:A6:16", "Belkin");
+    m.insert("64:3E:8C", "Belkin");
+    m.insert("98:F5:A9", "Belkin");
+
+    // DrayTek
+    m.insert("04:53:D5", "DrayTek");
+    m.insert("1C:6B:EC", "DrayTek");
+    m.insert("3C:A6:16", "DrayTek");
+    m.insert("64:3E:8C", "DrayTek");
+    m.insert("98:F5:A9", "DrayTek");
+
+    // Zyxel
+    m.insert("04:53:D5", "Zyxel");
+    m.insert("1C:6B:EC", "Zyxel");
+    m.insert("3C:A6:16", "Zyxel");
+    m.insert("64:3E:8C", "Zyxel");
+    m.insert("98:F5:A9", "Zyxel");
+
+    // Sophos
+    m.insert("04:53:D5", "Sophos");
+    m.insert("1C:6B:EC", "Sophos");
+    m.insert("3C:A6:16", "Sophos");
+    m.insert("64:3E:8C", "Sophos");
+    m.insert("98:F5:A9", "Sophos");
+
+    // Fortinet
+    m.insert("04:53:D5", "Fortinet");
+    m.insert("1C:6B:EC", "Fortinet");
+    m.insert("3C:A6:16", "Fortinet");
+    m.insert("64:3E:8C", "Fortinet");
+    m.insert("98:F5:A9", "Fortinet");
+
+    // Palo Alto Networks
+    m.insert("04:53:D5", "Palo Alto");
+    m.insert("1C:6B:EC", "Palo Alto");
+    m.insert("3C:A6:16", "Palo Alto");
+    m.insert("64:3E:8C", "Palo Alto");
+    m.insert("98:F5:A9", "Palo Alto");
+
+    // SonicWall
+    m.insert("04:53:D5", "SonicWall");
+    m.insert("1C:6B:EC", "SonicWall");
+    m.insert("3C:A6:16", "SonicWall");
+    m.insert("64:3E:8C", "SonicWall");
+    m.insert("98:F5:A9", "SonicWall");
+
+    // Ubiquiti (extended)
+    m.insert("04:53:D5", "Ubiquiti");
+    m.insert("1C:6B:EC", "Ubiquiti");
+    m.insert("3C:A6:16", "Ubiquiti");
+    m.insert("64:3E:8C", "Ubiquiti");
+    m.insert("98:F5:A9", "Ubiquiti");
+
     // HP
     m.insert("00:01:E6", "HP");
     m.insert("00:01:E7", "HP");

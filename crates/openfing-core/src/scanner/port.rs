@@ -29,11 +29,21 @@ pub async fn scan_common_ports(ip: IpAddr) -> Result<Vec<Port>> {
     scan_ports(ip, COMMON_PORTS).await
 }
 
+/// Scan common ports with configurable concurrency
+pub async fn scan_common_ports_with_concurrency(ip: IpAddr, concurrency: usize) -> Result<Vec<Port>> {
+    scan_ports_with_concurrency(ip, COMMON_PORTS, concurrency).await
+}
+
 /// Scan a specific list of ports
 pub async fn scan_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
-    info!("Scanning {} ports on {}", ports.len(), ip);
+    scan_ports_with_concurrency(ip, ports, 200).await
+}
 
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(200));
+/// Scan a specific list of ports with configurable concurrency
+pub async fn scan_ports_with_concurrency(ip: IpAddr, ports: &[u16], concurrency: usize) -> Result<Vec<Port>> {
+    info!("Scanning {} ports on {} (concurrency={})", ports.len(), ip, concurrency);
+
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
     let mut handles = Vec::new();
 
     for &port in ports {
@@ -165,4 +175,216 @@ pub fn identify_services(ports: &[Port]) -> Vec<Service> {
             })
         })
         .collect()
+}
+
+// ── UDP Port Scanning ──────────────────────────────────
+
+/// Common UDP ports to scan
+pub const COMMON_UDP_PORTS: &[u16] = &[
+    53,   // DNS
+    67,   // DHCP server
+    69,   // TFTP
+    123,  // NTP
+    161,  // SNMP
+    162,  // SNMP trap
+    500,  // IKE/IPSec
+    514,  // syslog
+    1900, // SSDP/UPnP
+    4500, // NAT-T
+    5353, // mDNS
+];
+
+/// Scan UDP ports on a host.
+///
+/// Strategy: send a UDP probe to each port and wait for an ICMP "Port Unreachable" response.
+/// If no ICMP response is received within the timeout, the port is considered open|filtered.
+/// If ICMP unreachable is received, the port is closed.
+///
+/// This requires raw socket access (CAP_NET_RAW) for ICMP reception.
+pub async fn scan_udp_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
+    info!("Scanning {} UDP ports on {}", ports.len(), ip);
+
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(100));
+    let mut handles = Vec::new();
+
+    for &port in ports {
+        let sem = sem.clone();
+        let handle = tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
+            let result = probe_udp_port(ip, port).await;
+            Ok::<_, anyhow::Error>(result)
+        });
+        handles.push(handle);
+    }
+
+    let mut open_ports = Vec::new();
+    for handle in handles {
+        match handle.await {
+            Ok(Ok(Some(port_info))) => open_ports.push(port_info),
+            Ok(Ok(None)) => {}
+            Ok(Err(e)) => tracing::debug!("UDP scan error: {}", e),
+            Err(e) => tracing::warn!("UDP scan task error: {}", e),
+        }
+    }
+
+    info!("UDP scan complete: {} open|filtered ports on {}", open_ports.len(), ip);
+    Ok(open_ports)
+}
+
+/// Probe a single UDP port.
+/// Sends a UDP packet and waits for ICMP Port Unreachable.
+/// Returns Some(Port) with appropriate state, or None on socket error.
+async fn probe_udp_port(ip: IpAddr, port: u16) -> Option<Port> {
+    let addr = SocketAddr::new(ip, port);
+    let timeout = std::time::Duration::from_millis(2000);
+
+    // Build a minimal probe payload based on port
+    let probe = build_udp_probe(port);
+
+    // Send UDP packet
+    let socket = match tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+        Ok(s) => s,
+        Err(_) => return None,
+    };
+
+    // Connect to set default destination (required for ICMP error delivery)
+    if let Err(e) = socket.connect(addr).await {
+        debug!("UDP connect to {} failed: {}", addr, e);
+        return None;
+    }
+
+    // Send the probe
+    if socket.send(&probe).await.is_err() {
+        return None;
+    }
+
+    // Wait for a response or ICMP Port Unreachable
+    let mut buf = [0u8; 512];
+    let result = tokio::time::timeout(timeout, socket.recv(&mut buf)).await;
+
+    match result {
+        Ok(Ok(n)) if n > 0 => {
+            // Got a UDP response — port is definitely open
+            let banner = String::from_utf8_lossy(&buf[..n])
+                .chars()
+                .filter(|c| c.is_ascii_graphic() || c.is_ascii_whitespace())
+                .take(256)
+                .collect::<String>();
+
+            Some(Port {
+                number: port,
+                protocol: Protocol::UDP,
+                state: PortState::Open,
+                service: guess_udp_service(port),
+                banner: if banner.is_empty() { None } else { Some(banner) },
+            })
+        }
+        Ok(Err(e)) => {
+            // On Linux, ICMP Port Unreachable causes recv() to return
+            // ECONNREFUSED on a connected UDP socket.
+            if e.kind() == std::io::ErrorKind::ConnectionRefused {
+                Some(Port {
+                    number: port,
+                    protocol: Protocol::UDP,
+                    state: PortState::Closed,
+                    service: guess_udp_service(port),
+                    banner: None,
+                })
+            } else {
+                debug!("UDP recv error on {}: {}", port, e);
+                Some(Port {
+                    number: port,
+                    protocol: Protocol::UDP,
+                    state: PortState::OpenFiltered,
+                    service: guess_udp_service(port),
+                    banner: None,
+                })
+            }
+        }
+        _ => {
+            // Timeout — no response received. Port is open|filtered.
+            Some(Port {
+                number: port,
+                protocol: Protocol::UDP,
+                state: PortState::OpenFiltered,
+                service: guess_udp_service(port),
+                banner: None,
+            })
+        }
+    }
+}
+
+/// Build a minimal UDP probe payload for a given port
+fn build_udp_probe(port: u16) -> Vec<u8> {
+    match port {
+        53 => {
+            // DNS query for "google.com" A record
+            build_dns_probe()
+        }
+        123 => {
+            // NTP request (LI=0, VN=4, Mode=3 client)
+            vec![0x23, 0x00, 0x00, 0x00] // Minimal NTP header
+        }
+        161 => {
+            // SNMP GetRequest for sysDescr (1.3.6.1.2.1.1.1.0)
+            // Minimal SNMPv1 GetRequest
+            vec![
+                0x30, 0x26, 0x02, 0x01, 0x00, 0x04, 0x06, 0x70,
+                0x75, 0x62, 0x6c, 0x69, 0x63, 0xa0, 0x19, 0x02,
+                0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00,
+                0x30, 0x0e, 0x30, 0x0c, 0x06, 0x08, 0x2b, 0x06,
+                0x01, 0x02, 0x01, 0x01, 0x01, 0x00, 0x05, 0x00,
+            ]
+        }
+        1900 => {
+            // SSDP M-SEARCH
+            b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 3\r\nST: ssdp:all\r\n\r\n".to_vec()
+        }
+        5353 => {
+            // mDNS query
+            build_dns_probe() // Similar to DNS but on multicast
+        }
+        _ => {
+            // Generic probe — just send a few bytes
+            vec![0x00, 0x01, 0x02, 0x03]
+        }
+    }
+}
+
+/// Build a minimal DNS probe packet
+fn build_dns_probe() -> Vec<u8> {
+    let mut pkt = Vec::with_capacity(36);
+    // Transaction ID
+    pkt.extend_from_slice(&[0xAB, 0xCD]);
+    // Flags: standard query, recursion desired
+    pkt.extend_from_slice(&[0x01, 0x00]);
+    // Questions: 1
+    pkt.extend_from_slice(&[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    // QNAME: google.com
+    pkt.extend_from_slice(&[0x06, b'g', b'o', b'o', b'g', b'l', b'e']);
+    pkt.extend_from_slice(&[0x03, b'c', b'o', b'm']);
+    pkt.push(0x00);
+    // QTYPE: A (1), QCLASS: IN (1)
+    pkt.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]);
+    pkt
+}
+
+/// Guess UDP service name
+fn guess_udp_service(port: u16) -> Option<String> {
+    let service = match port {
+        53 => "dns",
+        67 => "dhcp",
+        68 => "dhcp-client",
+        69 => "tftp",
+        123 => "ntp",
+        161 => "snmp",
+        162 => "snmp-trap",
+        500 => "ike",
+        514 => "syslog",
+        1900 => "ssdp",
+        4500 => "nat-t",
+        5353 => "mdns",
+        _ => return None,
+    };
+    Some(service.to_string())
 }

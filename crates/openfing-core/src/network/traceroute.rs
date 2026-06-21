@@ -1,0 +1,326 @@
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+use std::time::Instant;
+use tracing::debug;
+
+/// A single hop in a traceroute
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TracerouteHop {
+    pub hop: u8,
+    pub ip: Option<IpAddr>,
+    pub rtt_ms: Option<f64>,
+    pub hostname: Option<String>,
+}
+
+/// Full traceroute result
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TracerouteResult {
+    pub target: IpAddr,
+    pub hops: Vec<TracerouteHop>,
+    pub total_ms: f64,
+}
+
+/// Run a traceroute to the target host.
+/// Sends ICMP Echo Request packets with incrementing TTL (1..max_hops).
+/// Receives ICMP Time Exceeded from intermediate routers and Echo Reply from target.
+pub async fn run_traceroute(target: IpAddr, max_hops: Option<u8>, probes: Option<u32>) -> Result<TracerouteResult> {
+    let max_hops = max_hops.unwrap_or(30);
+    let probes = probes.unwrap_or(3);
+    let timeout_ms = 2000u64;
+
+    let start = Instant::now();
+    let mut hops = Vec::new();
+
+    for ttl in 1..=max_hops {
+        let hop = probe_hop(target, ttl, probes, timeout_ms).await;
+        let reached = hop.ip == Some(target);
+
+        hops.push(hop);
+
+        if reached {
+            break;
+        }
+    }
+
+    Ok(TracerouteResult {
+        target,
+        hops,
+        total_ms: start.elapsed().as_secs_f64() * 1000.0,
+    })
+}
+
+/// Probe a single hop by sending ICMP packets with the given TTL
+async fn probe_hop(
+    target: IpAddr,
+    ttl: u8,
+    probes: u32,
+    timeout_ms: u64,
+) -> TracerouteHop {
+    let mut rtts = Vec::new();
+    let mut responder: Option<IpAddr> = None;
+
+    for seq in 0..probes {
+        match probe_once(target, ttl, seq as u16, timeout_ms).await {
+            Ok((ip, rtt)) => {
+                responder = Some(ip);
+                rtts.push(rtt);
+            }
+            Err(_) => {
+                // Timeout — no response for this probe
+            }
+        }
+    }
+
+    let rtt_ms = if rtts.is_empty() {
+        None
+    } else {
+        Some(rtts.iter().sum::<f64>() / rtts.len() as f64)
+    };
+
+    // Try reverse DNS on the responder
+    let hostname = if let Some(ip) = responder {
+        super::super::scanner::dns::reverse_lookup(ip).await.ok()
+    } else {
+        None
+    };
+
+    TracerouteHop {
+        hop: ttl,
+        ip: responder,
+        rtt_ms,
+        hostname,
+    }
+}
+
+/// Send a single ICMP Echo Request with a specific TTL and measure the response.
+/// Uses SOCK_RAW to receive ICMP Time Exceeded (type 11) from intermediate routers.
+/// Returns (responder_ip, rtt_ms).
+async fn probe_once(
+    target: IpAddr,
+    ttl: u8,
+    seq: u16,
+    timeout_ms: u64,
+) -> Result<(IpAddr, f64)> {
+    let id = 0x1234u16.wrapping_add(ttl as u16);
+    let start = Instant::now();
+
+    // Build ICMP Echo Request
+    let packet = build_icmp_echo(id, seq);
+
+    #[cfg(unix)]
+    {
+        // Use SOCK_RAW + IPPROTO_ICMP to receive all ICMP types (including Time Exceeded)
+        let sock = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_ICMP) };
+        if sock < 0 {
+            anyhow::bail!("Failed to create raw ICMP socket (need CAP_NET_RAW)");
+        }
+
+        // Set TTL on outgoing packets
+        let ttl_val = ttl as libc::c_int;
+        let ret = unsafe {
+            libc::setsockopt(
+                sock,
+                libc::IPPROTO_IP,
+                libc::IP_TTL,
+                &ttl_val as *const _ as *const libc::c_void,
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            )
+        };
+        if ret < 0 {
+            unsafe { libc::close(sock); }
+            anyhow::bail!("Failed to set TTL");
+        }
+
+        // Set receive timeout
+        let tv = libc::timeval {
+            tv_sec: (timeout_ms / 1000) as libc::time_t,
+            tv_usec: ((timeout_ms % 1000) * 1000) as libc::suseconds_t,
+        };
+        unsafe {
+            libc::setsockopt(
+                sock,
+                libc::SOL_SOCKET,
+                libc::SO_RCVTIMEO,
+                &tv as *const _ as *const libc::c_void,
+                std::mem::size_of::<libc::timeval>() as libc::socklen_t,
+            );
+        }
+
+        // Build destination address
+        let addr = libc::sockaddr_in {
+            sin_family: libc::AF_INET as libc::sa_family_t,
+            sin_port: 0,
+            sin_addr: libc::in_addr {
+                s_addr: match target {
+                    IpAddr::V4(ip) => u32::from_ne_bytes(ip.octets()),
+                    _ => {
+                        unsafe { libc::close(sock); }
+                        anyhow::bail!("IPv6 not supported for traceroute");
+                    }
+                },
+            },
+            sin_zero: [0; 8],
+        };
+
+        // Send the ICMP packet
+        let sent = unsafe {
+            libc::sendto(
+                sock,
+                packet.as_ptr() as *const libc::c_void,
+                packet.len(),
+                0,
+                &addr as *const _ as *const libc::sockaddr,
+                std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+            )
+        };
+
+        if sent < 0 {
+            unsafe { libc::close(sock); }
+            anyhow::bail!("Failed to send ICMP packet");
+        }
+
+        // Receive response (may be Time Exceeded from router or Echo Reply from target)
+        let mut recv_buf = [0u8; 1500];
+        let mut from_addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+        let mut from_len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+
+        let received = unsafe {
+            libc::recvfrom(
+                sock,
+                recv_buf.as_mut_ptr() as *mut libc::c_void,
+                recv_buf.len(),
+                0,
+                &mut from_addr as *mut _ as *mut libc::sockaddr,
+                &mut from_len,
+            )
+        };
+
+        unsafe { libc::close(sock); }
+
+        if received < 0 {
+            anyhow::bail!("Timeout or receive error");
+        }
+
+        let responder = IpAddr::V4(std::net::Ipv4Addr::from(u32::from_be(from_addr.sin_addr.s_addr)));
+
+        // Validate the received ICMP packet
+        if !validate_icmp_response(&recv_buf[..received as usize], id, seq, target, responder) {
+            // Not our packet — treat as timeout
+            anyhow::bail!("Received unrelated ICMP packet");
+        }
+
+        let rtt = start.elapsed().as_secs_f64() * 1000.0;
+        debug!("Traceroute TTL={} -> {} ({:.1}ms)", ttl, responder, rtt);
+        Ok((responder, rtt))
+    }
+
+    #[cfg(not(unix))]
+    {
+        anyhow::bail!("Traceroute not supported on this platform")
+    }
+}
+
+/// Validate that the received ICMP packet is a response to our probe.
+/// Checks:
+///   - For Echo Reply (type 0): ID and seq match
+///   - For Time Exceeded (type 11): inner IP+ICMP header contains our original ID and seq
+fn validate_icmp_response(data: &[u8], expected_id: u16, expected_seq: u16, _target: IpAddr, _responder: IpAddr) -> bool {
+    if data.len() < 8 {
+        return false;
+    }
+
+    let icmp_type = data[0];
+    let _icmp_code = data[1];
+
+    match icmp_type {
+        // Echo Reply — this is from the target
+        0 => {
+            if data.len() < 8 { return false; }
+            let reply_id = u16::from_be_bytes([data[4], data[5]]);
+            let reply_seq = u16::from_be_bytes([data[6], data[7]]);
+            reply_id == expected_id && reply_seq == expected_seq
+        }
+        // Time Exceeded — from an intermediate router
+        11 => {
+            // The ICMP payload contains the original IP header + first 8 bytes of original ICMP
+            // Minimum: 8 (ICMP header) + 20 (IP header) + 8 (ICMP Echo header) = 36 bytes
+            if data.len() < 36 { return false; }
+
+            // Verify the inner IP protocol is ICMP (1)
+            let inner_ip_proto = data[8 + 9]; // IP header starts at offset 8, protocol at offset 9
+            if inner_ip_proto != 1 { return false; }
+
+            // Inner ICMP header starts at offset 8 + 20 = 28
+            let inner_type = data[28];
+            let inner_id = u16::from_be_bytes([data[32], data[33]]);
+            let inner_seq = u16::from_be_bytes([data[34], data[35]]);
+
+            // Verify inner ICMP is Echo Request (type 8) with our ID and seq
+            inner_type == 8 && inner_id == expected_id && inner_seq == expected_seq
+        }
+        // Destination Unreachable (type 3) — also valid for traceroute
+        3 => {
+            // Same structure as Time Exceeded
+            if data.len() < 36 { return false; }
+            let inner_ip_proto = data[8 + 9];
+            if inner_ip_proto != 1 { return false; }
+            let inner_type = data[28];
+            let inner_id = u16::from_be_bytes([data[32], data[33]]);
+            let inner_seq = u16::from_be_bytes([data[34], data[35]]);
+            inner_type == 8 && inner_id == expected_id && inner_seq == expected_seq
+        }
+        _ => false,
+    }
+}
+
+/// Build an ICMP Echo Request packet
+fn build_icmp_echo(id: u16, seq: u16) -> Vec<u8> {
+    let mut pkt = vec![8u8, 0, 0, 0]; // Type=8 (Echo), Code=0, Checksum=0
+    pkt.extend_from_slice(&id.to_be_bytes());
+    pkt.extend_from_slice(&seq.to_be_bytes());
+
+    // Payload (timestamp for RTT measurement)
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    pkt.extend_from_slice(&now.to_be_bytes());
+
+    // Calculate checksum
+    let checksum = icmp_checksum(&pkt);
+    pkt[2] = (checksum >> 8) as u8;
+    pkt[3] = (checksum & 0xff) as u8;
+
+    pkt
+}
+
+/// Calculate ICMP checksum
+fn icmp_checksum(data: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    let mut i = 0;
+    while i + 1 < data.len() {
+        sum += ((data[i] as u32) << 8) | (data[i + 1] as u32);
+        i += 2;
+    }
+    if i < data.len() {
+        sum += (data[i] as u32) << 8;
+    }
+    while sum >> 16 != 0 {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_icmp_checksum() {
+        let pkt = build_icmp_echo(0x1234, 1);
+        let checksum = icmp_checksum(&pkt);
+        assert_eq!(pkt[2], (checksum >> 8) as u8);
+        assert_eq!(pkt[3], (checksum & 0xff) as u8);
+    }
+}
