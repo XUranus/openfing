@@ -358,6 +358,8 @@ export function getDefaultMocks() {
     get_security_findings: () => [["192.168.1.100", [mockSecurityFinding]]],
     get_router_vulns: () => [["192.168.1.1", [mockRouterVuln]]],
     get_camera_findings: () => [mockCameraFinding],
+    get_privacy_findings: () => [],
+    get_router_security_scores: () => [],
     get_network_insights: () => [...mockInsights],
     get_schedule_rules: () => [...mockScheduleRules],
     add_schedule_rule: () => 3,

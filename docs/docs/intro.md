@@ -67,7 +67,7 @@ OpenFing discovers every device on your network, identifies them through MAC ven
     subgraph "Desktop (Tauri v2)"
         FE[React + TypeScript<br/>16 Pages] --> IPC[Tauri IPC]
         IPC --> CMD[40+ Commands]
-        CMD --> RPC[HTTP RPC :9877]
+        CMD --> RPC[HTTP RPC :9821]
     end
 
     subgraph "Core (Rust)"

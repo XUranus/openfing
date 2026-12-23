@@ -368,7 +368,7 @@ CREATE TABLE IF NOT EXISTS schedule_rules (
 Every scan cycle, the background monitor checks if the current time falls within any active schedule rule. If so, it calls `blocker.block(ip, mac)`. When the time window expires, it calls `blocker.unblock(&ip)`.
 
 ```rust
-// In the background monitor (apps/desktop/src-tauri/src/main.rs)
+// In the background monitor (src-tauri/src/main.rs)
 let active_rules = db.get_active_schedule_rules(hour, &day_name)?;
 for rule in &active_rules {
     if let Some(mac_str) = last_results.iter().find(|d| d.ip == rule.ip).and_then(|d| d.mac) {

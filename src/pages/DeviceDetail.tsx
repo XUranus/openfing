@@ -14,7 +14,7 @@ export default function DeviceDetail() {
   const { t } = useTranslation();
   const { ip } = useParams<{ ip: string }>();
   const navigate = useNavigate();
-  const { devices, scanHost, selectedInterface } = useScan();
+  const { devices, scanHost, patchDevice, selectedInterface } = useScan();
   const [device, setDevice] = useState<Device | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +69,12 @@ export default function DeviceDetail() {
   async function saveCustomName() {
     if (!ip) return;
     try {
-      await invoke("update_device_custom_fields", { ip, customName: customName || null, notes: null });
-      setDevice(d => d ? { ...d, custom_name: customName || null } : d);
+      const nextName = customName || null;
+      // Preserve notes: the backend update writes both columns.
+      const currentNotes = device?.notes ?? null;
+      await invoke("update_device_custom_fields", { ip, customName: nextName, notes: currentNotes });
+      setDevice(d => d ? { ...d, custom_name: nextName } : d);
+      patchDevice(ip, { custom_name: nextName });
       setEditingName(false);
     } catch (e) {
       setError(String(e));
@@ -80,8 +84,12 @@ export default function DeviceDetail() {
   async function saveNotes() {
     if (!ip) return;
     try {
-      await invoke("update_device_custom_fields", { ip, customName: null, notes: notes || null });
-      setDevice(d => d ? { ...d, notes: notes || null } : d);
+      const nextNotes = notes || null;
+      // Preserve custom name: the backend update writes both columns.
+      const currentName = device?.custom_name ?? null;
+      await invoke("update_device_custom_fields", { ip, customName: currentName, notes: nextNotes });
+      setDevice(d => d ? { ...d, notes: nextNotes } : d);
+      patchDevice(ip, { notes: nextNotes });
       setEditingNotes(false);
     } catch (e) {
       setError(String(e));

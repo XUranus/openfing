@@ -1,7 +1,19 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use std::fmt;
 use std::net::IpAddr;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Serialize `SystemTime` as Unix epoch seconds for the JS frontend.
+fn serialize_epoch_secs<S>(time: &SystemTime, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    let secs = time
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    serializer.serialize_u64(secs)
+}
 
 /// A discovered device on the network
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,7 +27,9 @@ pub struct Device {
     pub open_ports: Vec<Port>,
     pub services: Vec<Service>,
     pub status: DeviceStatus,
+    #[serde(serialize_with = "serialize_epoch_secs")]
     pub first_seen: SystemTime,
+    #[serde(serialize_with = "serialize_epoch_secs")]
     pub last_seen: SystemTime,
     pub rtt_ms: Option<f64>,
     pub is_gateway: bool,
@@ -170,7 +184,7 @@ impl fmt::Display for DeviceType {
             Self::NAS => "NAS",
             Self::Unknown => "Unknown",
         };
-        write!(f, "{}", s)
+        write!(f, "{s}")
     }
 }
 
@@ -217,7 +231,7 @@ impl fmt::Display for PortState {
             Self::Filtered => "filtered",
             Self::OpenFiltered => "open|filtered",
         };
-        write!(f, "{}", s)
+        write!(f, "{s}")
     }
 }
 
@@ -246,5 +260,22 @@ impl fmt::Display for DeviceStatus {
             Self::Offline => write!(f, "Offline"),
             Self::Unknown => write!(f, "Unknown"),
         }
+    }
+}
+
+#[cfg(test)]
+mod serialize_tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+    use std::time::Duration;
+
+    #[test]
+    fn timestamps_serialize_as_epoch_seconds() {
+        let mut device = Device::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)));
+        device.first_seen = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        device.last_seen = UNIX_EPOCH + Duration::from_secs(1_700_000_123);
+        let value = serde_json::to_value(&device).unwrap();
+        assert_eq!(value["first_seen"], 1_700_000_000u64);
+        assert_eq!(value["last_seen"], 1_700_000_123u64);
     }
 }

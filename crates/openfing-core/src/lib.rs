@@ -1,15 +1,15 @@
-pub mod model;
-pub mod scanner;
-pub mod fingerprint;
-pub mod network;
-pub mod storage;
-pub mod platform;
-pub mod state;
-pub mod settings;
-pub mod monitor;
-pub mod utils;
-pub mod automation;
 pub mod api;
+pub mod automation;
+pub mod fingerprint;
+pub mod model;
+pub mod monitor;
+pub mod network;
+pub mod platform;
+pub mod scanner;
+pub mod settings;
+pub mod state;
+pub mod storage;
+pub mod utils;
 
 // Re-export main types
 pub use model::*;

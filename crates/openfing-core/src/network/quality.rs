@@ -71,8 +71,7 @@ pub fn compute_quality_score(
     };
     if latency_ms > 100.0 {
         recommendations.push(format!(
-            "High latency ({:.0}ms). Consider switching DNS servers or checking your ISP.",
-            latency_ms
+            "High latency ({latency_ms:.0}ms). Consider switching DNS servers or checking your ISP."
         ));
     }
 
@@ -86,14 +85,13 @@ pub fn compute_quality_score(
     };
     if jitter_ms > 30.0 {
         recommendations.push(format!(
-            "High jitter ({:.0}ms). May cause VoIP and video call quality issues.",
-            jitter_ms
+            "High jitter ({jitter_ms:.0}ms). May cause VoIP and video call quality issues."
         ));
     }
 
     // Packet loss score (0-100): 0%=100, <1%=90, <3%=70, <5%=50, <10%=30, else 10
     let packet_loss_score = match packet_loss_pct {
-        x if x == 0.0 => 100,
+        x if x <= 0.0 => 100,
         x if x < 1.0 => 90,
         x if x < 3.0 => 70,
         x if x < 5.0 => 50,
@@ -102,8 +100,7 @@ pub fn compute_quality_score(
     };
     if packet_loss_pct > 3.0 {
         recommendations.push(format!(
-            "Packet loss detected ({:.1}%). Check cables, WiFi signal, or router.",
-            packet_loss_pct
+            "Packet loss detected ({packet_loss_pct:.1}%). Check cables, WiFi signal, or router."
         ));
     }
 
@@ -120,14 +117,12 @@ pub fn compute_quality_score(
     };
     if download_mbps < 10.0 && download_mbps > 0.0 {
         recommendations.push(format!(
-            "Low download speed ({:.1} Mbps). Check your internet plan or network congestion.",
-            download_mbps
+            "Low download speed ({download_mbps:.1} Mbps). Check your internet plan or network congestion."
         ));
     }
     if upload_mbps < 5.0 && upload_mbps > 0.0 {
         recommendations.push(format!(
-            "Low upload speed ({:.1} Mbps). May affect video calls and cloud backups.",
-            upload_mbps
+            "Low upload speed ({upload_mbps:.1} Mbps). May affect video calls and cloud backups."
         ));
     }
 

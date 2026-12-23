@@ -6,7 +6,7 @@ use tracing::info;
 /// Comprehensive network health report
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NetworkHealthReport {
-    pub overall_score: u32,       // 0-100
+    pub overall_score: u32, // 0-100
     pub dns_leak_detected: bool,
     pub dns_latency_ms: f64,
     pub mtu_bytes: Option<u32>,
@@ -29,7 +29,8 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
             Ok(rtt) => (true, Some(rtt)),
             Err(_) => {
                 score = score.saturating_sub(30);
-                recommendations.push("Gateway is unreachable. Check your network connection.".to_string());
+                recommendations
+                    .push("Gateway is unreachable. Check your network connection.".to_string());
                 (false, None)
             }
         }
@@ -44,15 +45,21 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
         Some((lat, jit, loss)) => {
             if lat > 100.0 {
                 score = score.saturating_sub(15);
-                recommendations.push(format!("High internet latency ({:.0}ms). Consider switching DNS or ISP.", lat));
+                recommendations.push(format!(
+                    "High internet latency ({lat:.0}ms). Consider switching DNS or ISP."
+                ));
             }
             if jit > 30.0 {
                 score = score.saturating_sub(10);
-                recommendations.push(format!("High jitter ({:.0}ms). May cause VoIP/gaming issues.", jit));
+                recommendations.push(format!(
+                    "High jitter ({jit:.0}ms). May cause VoIP/gaming issues."
+                ));
             }
             if loss > 5.0 {
                 score = score.saturating_sub(20);
-                recommendations.push(format!("Packet loss detected ({:.1}%). Check cables and router.", loss));
+                recommendations.push(format!(
+                    "Packet loss detected ({loss:.1}%). Check cables and router."
+                ));
             }
             (lat, jit, loss)
         }
@@ -68,11 +75,14 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
         Ok((leak, lat)) => {
             if leak {
                 score = score.saturating_sub(15);
-                recommendations.push("DNS leak detected. Your DNS queries may be visible to your ISP.".to_string());
+                recommendations.push(
+                    "DNS leak detected. Your DNS queries may be visible to your ISP.".to_string(),
+                );
             }
             if lat > 100.0 {
                 score = score.saturating_sub(5);
-                recommendations.push("Slow DNS resolution. Consider using a faster DNS server.".to_string());
+                recommendations
+                    .push("Slow DNS resolution. Consider using a faster DNS server.".to_string());
             }
             (leak, lat)
         }
@@ -87,7 +97,9 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
     if let Some(m) = mtu {
         if m < 1400 {
             score = score.saturating_sub(10);
-            recommendations.push(format!("Low MTU ({} bytes). May cause fragmentation issues.", m));
+            recommendations.push(format!(
+                "Low MTU ({m} bytes). May cause fragmentation issues."
+            ));
         }
     }
 
@@ -116,10 +128,10 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
 /// Measure internet quality (latency, jitter, packet loss) by pinging multiple servers
 async fn measure_internet_quality() -> Option<(f64, f64, f64)> {
     let targets = [
-        IpAddr::V4(std::net::Ipv4Addr::new(223, 5, 5, 5)),     // AliDNS (China)
-        IpAddr::V4(std::net::Ipv4Addr::new(119, 29, 29, 29)),  // Tencent DNS (China)
-        IpAddr::V4(std::net::Ipv4Addr::new(1, 1, 1, 1)),       // Cloudflare (Global)
-        IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8)),       // Google (Global)
+        IpAddr::V4(std::net::Ipv4Addr::new(223, 5, 5, 5)), // AliDNS (China)
+        IpAddr::V4(std::net::Ipv4Addr::new(119, 29, 29, 29)), // Tencent DNS (China)
+        IpAddr::V4(std::net::Ipv4Addr::new(1, 1, 1, 1)),   // Cloudflare (Global)
+        IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8)),   // Google (Global)
         IpAddr::V4(std::net::Ipv4Addr::new(208, 67, 222, 222)), // OpenDNS (Global)
     ];
 
@@ -127,8 +139,8 @@ async fn measure_internet_quality() -> Option<(f64, f64, f64)> {
     let mut losses = 0u32;
     let total = 10;
 
-    for _ in 0..total {
-        let target = targets[latencies.len() % targets.len()];
+    for i in 0..total {
+        let target = targets[(i as usize) % targets.len()];
         match crate::scanner::icmp::ping(target).await {
             Ok(rtt) => latencies.push(rtt),
             Err(_) => losses += 1,
@@ -158,7 +170,10 @@ async fn check_dns_leak() -> anyhow::Result<(bool, f64)> {
     // Measure DNS latency by resolving a known domain
     let start = Instant::now();
     let resolver = trust_dns_resolver::AsyncResolver::tokio_from_system_conf()?;
-    let _ = resolver.lookup_ip("baidu.com").await.or(resolver.lookup_ip("google.com").await);
+    let _ = resolver
+        .lookup_ip("baidu.com")
+        .await
+        .or(resolver.lookup_ip("google.com").await);
     let latency = start.elapsed().as_secs_f64() * 1000.0;
 
     // For leak detection: check if DNS server is from a different network

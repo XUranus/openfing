@@ -33,7 +33,7 @@ pub fn read_interface_stats(interface: &str) -> Option<BandwidthSample> {
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
-        return read_proc_net_dev(interface, timestamp);
+        read_proc_net_dev(interface, timestamp)
     }
 
     #[cfg(target_os = "macos")]

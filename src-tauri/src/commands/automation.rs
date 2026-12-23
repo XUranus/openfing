@@ -3,7 +3,9 @@ use openfing_core::automation::{Action, AutomationRule, Condition, Trigger};
 use tauri::State;
 
 #[tauri::command]
-pub async fn get_automation_rules(state: State<'_, AppState>) -> Result<Vec<AutomationRule>, String> {
+pub async fn get_automation_rules(
+    state: State<'_, AppState>,
+) -> Result<Vec<AutomationRule>, String> {
     let guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
     let db = guard.as_ref().ok_or("Database not initialized")?;
     db.get_automation_rules().map_err(|e| e.to_string())
@@ -53,7 +55,8 @@ pub async fn toggle_automation_rule(
 ) -> Result<bool, String> {
     let guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
     let db = guard.as_ref().ok_or("Database not initialized")?;
-    db.toggle_automation_rule(id, enabled).map_err(|e| e.to_string())?;
+    db.toggle_automation_rule(id, enabled)
+        .map_err(|e| e.to_string())?;
     Ok(true)
 }
 

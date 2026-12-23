@@ -1,4 +1,3 @@
-
 const UPNP_TIMEOUT_MS: u64 = 3000;
 
 /// UPnP device info from SSDP description XML
@@ -15,7 +14,9 @@ pub struct UpnpDeviceInfo {
 pub async fn fetch_device_description(location_url: &str) -> Option<UpnpDeviceInfo> {
     let timeout = std::time::Duration::from_millis(UPNP_TIMEOUT_MS);
 
-    let response = tokio::time::timeout(timeout, reqwest::get(location_url)).await.ok()?;
+    let response = tokio::time::timeout(timeout, reqwest::get(location_url))
+        .await
+        .ok()?;
 
     let body = match response {
         Ok(resp) => resp.text().await.ok()?,
@@ -41,8 +42,8 @@ fn parse_device_description(xml: &str) -> UpnpDeviceInfo {
 /// Extract text content between XML tags.
 /// Handles both `<tag>value</tag>` and `<tag />` forms.
 fn extract_xml_text(xml: &str, tag: &str) -> Option<String> {
-    let open_tag = format!("<{}>", tag);
-    let close_tag = format!("</{}>", tag);
+    let open_tag = format!("<{tag}>");
+    let close_tag = format!("</{tag}>");
 
     // Find the opening tag
     let start = xml.find(&open_tag)? + open_tag.len();
@@ -79,8 +80,11 @@ pub fn classify_upnp_device_type(device_type: &str) -> Option<crate::model::Devi
         return Some(DeviceType::Printer);
     }
 
-    if dt.contains("lighting") || dt.contains("switch") ||
-       dt.contains("thermostat") || dt.contains("sensor") {
+    if dt.contains("lighting")
+        || dt.contains("switch")
+        || dt.contains("thermostat")
+        || dt.contains("sensor")
+    {
         return Some(DeviceType::IoT);
     }
 
@@ -103,37 +107,53 @@ pub fn classify_upnp_names(
     let model = model_name.unwrap_or("").to_lowercase();
     let mfr = manufacturer.unwrap_or("").to_lowercase();
 
-    let combined = format!("{} {} {}", name, model, mfr);
+    let combined = format!("{name} {model} {mfr}");
 
     // Smart TV
-    if combined.contains("tv") || combined.contains("roku") ||
-       combined.contains("chromecast") || combined.contains("fire tv") ||
-       combined.contains("apple tv") || combined.contains("smart tv") {
+    if combined.contains("tv")
+        || combined.contains("roku")
+        || combined.contains("chromecast")
+        || combined.contains("fire tv")
+        || combined.contains("apple tv")
+        || combined.contains("smart tv")
+    {
         return Some(DeviceType::SmartTV);
     }
 
     // Router
-    if combined.contains("router") || combined.contains("gateway") ||
-       combined.contains("modem") || combined.contains("access point") {
+    if combined.contains("router")
+        || combined.contains("gateway")
+        || combined.contains("modem")
+        || combined.contains("access point")
+    {
         return Some(DeviceType::Router);
     }
 
     // Printer
-    if combined.contains("printer") || combined.contains("laserjet") ||
-       combined.contains("pixma") || combined.contains("workforce") {
+    if combined.contains("printer")
+        || combined.contains("laserjet")
+        || combined.contains("pixma")
+        || combined.contains("workforce")
+    {
         return Some(DeviceType::Printer);
     }
 
     // Camera
-    if combined.contains("camera") || combined.contains("cam") ||
-       combined.contains("doorbell") || combined.contains("security") {
+    if combined.contains("camera")
+        || combined.contains("cam")
+        || combined.contains("doorbell")
+        || combined.contains("security")
+    {
         return Some(DeviceType::Camera);
     }
 
     // Speaker / Audio
-    if combined.contains("speaker") || combined.contains("sonos") ||
-       combined.contains("echo") || combined.contains("homepod") ||
-       combined.contains("soundbar") {
+    if combined.contains("speaker")
+        || combined.contains("sonos")
+        || combined.contains("echo")
+        || combined.contains("homepod")
+        || combined.contains("soundbar")
+    {
         return Some(DeviceType::IoT);
     }
 
@@ -160,7 +180,10 @@ mod tests {
         assert_eq!(info.friendly_name.unwrap(), "Living Room TV");
         assert_eq!(info.model_name.unwrap(), "Samsung TV");
         assert_eq!(info.manufacturer.unwrap(), "Samsung Electronics");
-        assert_eq!(info.device_type.unwrap(), "urn:schemas-upnp-org:device:MediaRenderer:1");
+        assert_eq!(
+            info.device_type.unwrap(),
+            "urn:schemas-upnp-org:device:MediaRenderer:1"
+        );
     }
 
     #[test]

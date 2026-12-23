@@ -64,8 +64,8 @@ The project is organized as a Cargo workspace. Understanding how the components 
 <Mermaid chart={`graph TD
     CORE["crates/openfing-core<br/>(Rust core library)"]
     FFI["crates/openfing-ffi<br/>(C-ABI FFI bridge)"]
-    TAURI["apps/desktop/src-tauri<br/>(Tauri v2 backend)"]
-    FRONTEND["apps/desktop/<br/>(React + TypeScript + Vite)"]
+    TAURI["src-tauri<br/>(Tauri v2 backend)"]
+    FRONTEND["./<br/>(React + TypeScript + Vite)"]
     MOBILE["apps/mobile/<br/>(Flutter + dart:ffi)"]
 
     CORE --> TAURI
@@ -102,7 +102,7 @@ The desktop app uses **Tauri v2** with a **React 18 + TypeScript + Vite** fronte
 ### Install Frontend Dependencies
 
 ```bash
-cd apps/desktop
+# run from repository root
 npm install
 ```
 
@@ -178,7 +178,7 @@ This grants the binary raw socket and network admin capabilities without running
 The project includes a setup script and polkit policy:
 
 ```bash
-cd apps/desktop/scripts
+cd scripts
 chmod +x setup-permissions.sh
 sudo ./setup-permissions.sh
 ```
@@ -217,7 +217,7 @@ Running the full application as root is discouraged because the Tauri webview, R
 
 - No special permissions are needed for ICMP ping or ARP scanning on macOS.
 - The mDNS discovery works out of the box via the system resolver.
-- Build with: `cargo build -p openfing-core && cd apps/desktop && npm install && npm run dev`
+- Build with: `cargo build -p openfing-core && npm install && npm run dev`
 - Tauri produces a `.app` bundle on `npm run build`.
 
 ## Windows Notes
@@ -261,7 +261,7 @@ kill <PID>
 This usually means the frontend failed to compile. Check the terminal output for TypeScript errors. You can test the frontend independently:
 
 ```bash
-cd apps/desktop
+# run from repository root
 npm run dev   # starts only the Vite server without Tauri
 ```
 

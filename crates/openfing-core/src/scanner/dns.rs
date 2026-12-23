@@ -1,8 +1,8 @@
 use anyhow::Result;
 use std::net::IpAddr;
 use tokio::sync::OnceCell;
-use trust_dns_resolver::TokioAsyncResolver;
 use tracing::debug;
+use trust_dns_resolver::TokioAsyncResolver;
 
 /// Cached DNS resolver — created once, reused for all lookups
 static RESOLVER: OnceCell<TokioAsyncResolver> = OnceCell::const_new();
@@ -11,7 +11,7 @@ async fn get_resolver() -> Result<&'static TokioAsyncResolver> {
     RESOLVER
         .get_or_try_init(|| async { TokioAsyncResolver::tokio_from_system_conf() })
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to create DNS resolver: {}", e))
+        .map_err(|e| anyhow::anyhow!("Failed to create DNS resolver: {e}"))
 }
 
 /// Perform a reverse DNS lookup (IP → hostname)

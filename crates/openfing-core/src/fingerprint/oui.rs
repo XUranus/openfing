@@ -6220,8 +6220,11 @@ mod tests {
         ];
         for (oui, expected) in &cases {
             let result = lookup_vendor(oui);
-            assert_eq!(result.as_deref(), Some(*expected),
-                "OUI {} should resolve to {} but got {:?}", oui, expected, result);
+            assert_eq!(
+                result.as_deref(),
+                Some(*expected),
+                "OUI {oui} should resolve to {expected} but got {result:?}"
+            );
         }
     }
 

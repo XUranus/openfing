@@ -38,7 +38,10 @@ impl InterfaceType {
             Self::Wireguard
         } else if lower.starts_with("docker") || lower.starts_with("br-") {
             Self::Docker
-        } else if lower.starts_with("rmnet") || lower.starts_with("ccmni") || lower.starts_with("pdp_ip") {
+        } else if lower.starts_with("rmnet")
+            || lower.starts_with("ccmni")
+            || lower.starts_with("pdp_ip")
+        {
             Self::Cellular
         } else if lower.starts_with("eth") || lower.starts_with("en") || lower.starts_with("em") {
             Self::Ethernet

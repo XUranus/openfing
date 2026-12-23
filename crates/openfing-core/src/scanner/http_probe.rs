@@ -26,8 +26,7 @@ pub async fn probe_http(ip: IpAddr, port: u16) -> Option<HttpProbeResult> {
 
     // Send HTTP GET request
     let request = format!(
-        "GET / HTTP/1.0\r\nHost: {}\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n",
-        ip
+        "GET / HTTP/1.0\r\nHost: {ip}\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n"
     );
 
     if stream.write_all(request.as_bytes()).await.is_err() {
@@ -79,14 +78,26 @@ fn extract_server_header(response: &str) -> Option<String> {
     None
 }
 
+/// Find an ASCII pattern case-insensitively without changing byte offsets.
+fn find_ascii_case_insensitive(haystack: &str, needle: &str, from: usize) -> Option<usize> {
+    let h = haystack.as_bytes();
+    let n = needle.as_bytes();
+    if n.is_empty() || from > h.len() || h.len() - from < n.len() {
+        return None;
+    }
+    h[from..]
+        .windows(n.len())
+        .position(|window| window.eq_ignore_ascii_case(n))
+        .map(|offset| offset + from)
+}
+
 /// Extract the HTML <title> tag content from an HTTP response
 fn extract_html_title(response: &str) -> Option<String> {
-    let lower = response.to_lowercase();
     let start_tag = "<title>";
     let end_tag = "</title>";
 
-    let start = lower.find(start_tag)? + start_tag.len();
-    let end = lower[start..].find(end_tag)? + start;
+    let start = find_ascii_case_insensitive(response, start_tag, 0)? + start_tag.len();
+    let end = find_ascii_case_insensitive(response, end_tag, start)?;
 
     let title = response[start..end].trim();
     if title.is_empty() {
@@ -103,16 +114,27 @@ pub fn classify_by_server_header(server: &str) -> Option<crate::model::DeviceTyp
     let s = server.to_lowercase();
 
     // Embedded web servers — common in routers, cameras, IoT
-    if s.contains("goahead") || s.contains("lighttpd") || s.contains("mini_httpd") ||
-       s.contains("httpd") || s.contains("bozotic") {
+    if s.contains("goahead")
+        || s.contains("lighttpd")
+        || s.contains("mini_httpd")
+        || s.contains("httpd")
+        || s.contains("bozotic")
+    {
         // These are ambiguous — could be router, camera, or IoT
         return None;
     }
 
     // Router-specific server strings
-    if s.contains("routeros") || s.contains("mikrotik") || s.contains("ubiquiti") ||
-       s.contains("openwrt") || s.contains("dd-wrt") || s.contains("netgear") ||
-       s.contains("tp-link") || s.contains("d-link") || s.contains("linksys") {
+    if s.contains("routeros")
+        || s.contains("mikrotik")
+        || s.contains("ubiquiti")
+        || s.contains("openwrt")
+        || s.contains("dd-wrt")
+        || s.contains("netgear")
+        || s.contains("tp-link")
+        || s.contains("d-link")
+        || s.contains("linksys")
+    {
         return Some(DeviceType::Router);
     }
 
@@ -127,8 +149,13 @@ pub fn classify_by_server_header(server: &str) -> Option<crate::model::DeviceTyp
     }
 
     // Full web servers — usually indicate a server
-    if s.contains("apache") || s.contains("nginx") || s.contains("iis") ||
-       s.contains("caddy") || s.contains("tomcat") || s.contains("jetty") {
+    if s.contains("apache")
+        || s.contains("nginx")
+        || s.contains("iis")
+        || s.contains("caddy")
+        || s.contains("tomcat")
+        || s.contains("jetty")
+    {
         return Some(DeviceType::Server);
     }
 
@@ -142,35 +169,62 @@ pub fn classify_by_http_title(title: &str) -> Option<crate::model::DeviceType> {
     let t = title.to_lowercase();
 
     // Routers
-    if t.contains("router") || t.contains("gateway") || t.contains("modem") ||
-       t.contains("tp-link") || t.contains("d-link") || t.contains("netgear") ||
-       t.contains("openwrt") || t.contains("dd-wrt") || t.contains("mikrotik") ||
-       t.contains("ubiquiti") || (t.contains("asus") && t.contains("router")) {
+    if t.contains("router")
+        || t.contains("gateway")
+        || t.contains("modem")
+        || t.contains("tp-link")
+        || t.contains("d-link")
+        || t.contains("netgear")
+        || t.contains("openwrt")
+        || t.contains("dd-wrt")
+        || t.contains("mikrotik")
+        || t.contains("ubiquiti")
+        || (t.contains("asus") && t.contains("router"))
+    {
         return Some(DeviceType::Router);
     }
 
     // Printers
-    if t.contains("printer") || t.contains("laserjet") || t.contains("pixma") ||
-       t.contains("workforce") || t.contains("epson") || t.contains("brother") ||
-       t.contains("hp laser") || (t.contains("canon") && t.contains("print")) {
+    if t.contains("printer")
+        || t.contains("laserjet")
+        || t.contains("pixma")
+        || t.contains("workforce")
+        || t.contains("epson")
+        || t.contains("brother")
+        || t.contains("hp laser")
+        || (t.contains("canon") && t.contains("print"))
+    {
         return Some(DeviceType::Printer);
     }
 
     // Cameras
-    if t.contains("camera") || t.contains("webcam") || t.contains("ip cam") ||
-       t.contains("hikvision") || t.contains("dahua") || t.contains("doorbell") {
+    if t.contains("camera")
+        || t.contains("webcam")
+        || t.contains("ip cam")
+        || t.contains("hikvision")
+        || t.contains("dahua")
+        || t.contains("doorbell")
+    {
         return Some(DeviceType::Camera);
     }
 
     // NAS
-    if t.contains("nas") || t.contains("synology") || t.contains("qnap") ||
-       t.contains("diskstation") || t.contains("storage") {
+    if t.contains("nas")
+        || t.contains("synology")
+        || t.contains("qnap")
+        || t.contains("diskstation")
+        || t.contains("storage")
+    {
         return Some(DeviceType::NAS);
     }
 
     // Smart TV
-    if t.contains("smart tv") || t.contains("roku") || t.contains("chromecast") ||
-       t.contains("fire tv") || t.contains("apple tv") {
+    if t.contains("smart tv")
+        || t.contains("roku")
+        || t.contains("chromecast")
+        || t.contains("fire tv")
+        || t.contains("apple tv")
+    {
         return Some(DeviceType::SmartTV);
     }
 
@@ -183,7 +237,8 @@ mod tests {
 
     #[test]
     fn test_extract_server_header() {
-        let response = "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41\r\nContent-Type: text/html\r\n\r\n<html>";
+        let response =
+            "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41\r\nContent-Type: text/html\r\n\r\n<html>";
         assert_eq!(extract_server_header(response).unwrap(), "Apache/2.4.41");
     }
 
@@ -202,13 +257,19 @@ mod tests {
     #[test]
     fn test_extract_html_title_with_whitespace() {
         let response = "<html><head><title>  D-Link Web Management  </title></head></html>";
-        assert_eq!(extract_html_title(response).unwrap(), "D-Link Web Management");
+        assert_eq!(
+            extract_html_title(response).unwrap(),
+            "D-Link Web Management"
+        );
     }
 
     #[test]
     fn test_extract_html_title_case_insensitive() {
         let response = "<html><head><TITLE>Synology DiskStation</TITLE></head></html>";
-        assert_eq!(extract_html_title(response).unwrap(), "Synology DiskStation");
+        assert_eq!(
+            extract_html_title(response).unwrap(),
+            "Synology DiskStation"
+        );
     }
 
     #[test]
@@ -221,10 +282,22 @@ mod tests {
     fn test_classify_by_server_header() {
         use crate::model::DeviceType;
 
-        assert_eq!(classify_by_server_header("RouterOS/6.48"), Some(DeviceType::Router));
-        assert_eq!(classify_by_server_header("Apache/2.4.41"), Some(DeviceType::Server));
-        assert_eq!(classify_by_server_header("nginx/1.18.0"), Some(DeviceType::Server));
-        assert_eq!(classify_by_server_header("Hikvision-Webs"), Some(DeviceType::Camera));
+        assert_eq!(
+            classify_by_server_header("RouterOS/6.48"),
+            Some(DeviceType::Router)
+        );
+        assert_eq!(
+            classify_by_server_header("Apache/2.4.41"),
+            Some(DeviceType::Server)
+        );
+        assert_eq!(
+            classify_by_server_header("nginx/1.18.0"),
+            Some(DeviceType::Server)
+        );
+        assert_eq!(
+            classify_by_server_header("Hikvision-Webs"),
+            Some(DeviceType::Camera)
+        );
         assert_eq!(classify_by_server_header("GoAhead-Webs"), None); // ambiguous
     }
 
@@ -232,9 +305,21 @@ mod tests {
     fn test_classify_by_http_title() {
         use crate::model::DeviceType;
 
-        assert_eq!(classify_by_http_title("TP-Link Router"), Some(DeviceType::Router));
-        assert_eq!(classify_by_http_title("Synology DiskStation"), Some(DeviceType::Server));
-        assert_eq!(classify_by_http_title("HP LaserJet"), Some(DeviceType::Printer));
-        assert_eq!(classify_by_http_title("Hikvision IP Camera"), Some(DeviceType::Camera));
+        assert_eq!(
+            classify_by_http_title("TP-Link Router"),
+            Some(DeviceType::Router)
+        );
+        assert_eq!(
+            classify_by_http_title("Synology DiskStation"),
+            Some(DeviceType::NAS)
+        );
+        assert_eq!(
+            classify_by_http_title("HP LaserJet"),
+            Some(DeviceType::Printer)
+        );
+        assert_eq!(
+            classify_by_http_title("Hikvision IP Camera"),
+            Some(DeviceType::Camera)
+        );
     }
 }

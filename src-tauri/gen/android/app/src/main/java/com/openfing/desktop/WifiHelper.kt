@@ -1,7 +1,10 @@
 package com.openfing.desktop
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
@@ -10,6 +13,8 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Helper for WiFi scanning on Android using WifiManager API.
@@ -36,26 +41,60 @@ object WifiHelper {
             val activity = context as? android.app.Activity
             if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 activity.runOnUiThread {
-                    activity.requestPermissions(
+                    val permissions = if (Build.VERSION.SDK_INT >= 33) {
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            "android.permission.NEARBY_WIFI_DEVICES"
+                        )
+                    } else {
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
                             Manifest.permission.ACCESS_COARSE_LOCATION
-                        ),
-                        1001
-                    )
+                        )
+                    }
+                    activity.requestPermissions(permissions, 1001)
                 }
             }
             return "{\"networks\":[],\"error\":\"Location permission required for WiFi scanning. Please grant permission and try again.\"}"
         }
 
-        @Suppress("DEPRECATION")
+        // startScan() is asynchronous: register for the results broadcast and
+        // wait briefly before reading scanResults.
+        val latch = CountDownLatch(1)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                latch.countDown()
+            }
+        }
+        val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+        var receiverRegistered = false
+        try {
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiverRegistered = true
+        } catch (_: Exception) {
+            // Fall through and allow cached results.
+        }
         val results: List<ScanResult> = try {
             wifiManager.startScan()
+            latch.await(3, TimeUnit.SECONDS)
             wifiManager.scanResults ?: emptyList()
         } catch (e: SecurityException) {
             return "{\"networks\":[],\"error\":\"Permission denied: ${e.message}\"}"
         } catch (e: Exception) {
             return "{\"networks\":[],\"error\":\"Scan failed: ${e.message}\"}"
+        } finally {
+            if (receiverRegistered) {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (_: Exception) {
+                }
+            }
         }
 
         val networks = JSONArray()

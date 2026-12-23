@@ -10,18 +10,17 @@ const BANNER_TIMEOUT_MS: u64 = 2000;
 
 /// Common ports to scan
 pub const COMMON_PORTS: &[u16] = &[
-    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 993, 995,
-    1723, 3306, 3389, 5432, 5900, 8080, 8443, 8888, 9090,
+    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 993, 995, 1723, 3306, 3389, 5432,
+    5900, 8080, 8443, 8888, 9090,
 ];
 
 /// Well-known ports for top-100 scanning
 pub const EXTENDED_PORTS: &[u16] = &[
-    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 465, 513,
-    514, 587, 631, 636, 993, 995, 1080, 1433, 1434, 1723, 2049, 2082,
-    2083, 2086, 2087, 2095, 2096, 2181, 3000, 3001, 3306, 3389, 5432,
-    5900, 5901, 6379, 6667, 6697, 7001, 8000, 8001, 8008, 8009, 8080,
-    8081, 8083, 8443, 8880, 8888, 9000, 9001, 9090, 9091, 9200, 9443,
-    10000, 11211, 27017, 27018, 28017, 50000, 50070,
+    21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 443, 445, 465, 513, 514, 587, 631, 636, 993,
+    995, 1080, 1433, 1434, 1723, 2049, 2082, 2083, 2086, 2087, 2095, 2096, 2181, 3000, 3001, 3306,
+    3389, 5432, 5900, 5901, 6379, 6667, 6697, 7001, 8000, 8001, 8008, 8009, 8080, 8081, 8083, 8443,
+    8880, 8888, 9000, 9001, 9090, 9091, 9200, 9443, 10000, 11211, 27017, 27018, 28017, 50000,
+    50070,
 ];
 
 /// Scan common ports on a host
@@ -30,7 +29,10 @@ pub async fn scan_common_ports(ip: IpAddr) -> Result<Vec<Port>> {
 }
 
 /// Scan common ports with configurable concurrency
-pub async fn scan_common_ports_with_concurrency(ip: IpAddr, concurrency: usize) -> Result<Vec<Port>> {
+pub async fn scan_common_ports_with_concurrency(
+    ip: IpAddr,
+    concurrency: usize,
+) -> Result<Vec<Port>> {
     scan_ports_with_concurrency(ip, COMMON_PORTS, concurrency).await
 }
 
@@ -40,10 +42,19 @@ pub async fn scan_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
 }
 
 /// Scan a specific list of ports with configurable concurrency
-pub async fn scan_ports_with_concurrency(ip: IpAddr, ports: &[u16], concurrency: usize) -> Result<Vec<Port>> {
-    info!("Scanning {} ports on {} (concurrency={})", ports.len(), ip, concurrency);
+pub async fn scan_ports_with_concurrency(
+    ip: IpAddr,
+    ports: &[u16],
+    concurrency: usize,
+) -> Result<Vec<Port>> {
+    info!(
+        "Scanning {} ports on {} (concurrency={})",
+        ports.len(),
+        ip,
+        concurrency
+    );
 
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
     let mut handles = Vec::new();
 
     for &port in ports {
@@ -67,7 +78,11 @@ pub async fn scan_ports_with_concurrency(ip: IpAddr, ports: &[u16], concurrency:
         }
     }
 
-    info!("Port scan complete: {} open ports on {}", open_ports.len(), ip);
+    info!(
+        "Port scan complete: {} open ports on {}",
+        open_ports.len(),
+        ip
+    );
     Ok(open_ports)
 }
 
@@ -165,11 +180,12 @@ pub fn guess_service(port: u16) -> Option<String> {
 pub fn identify_services(ports: &[Port]) -> Vec<Service> {
     ports
         .iter()
+        .filter(|p| p.state == PortState::Open)
         .filter_map(|p| {
             p.service.as_ref().map(|name| Service {
                 name: name.clone(),
                 port: p.number,
-                protocol: p.protocol.clone(),
+                protocol: p.protocol,
                 version: None,
                 extra_info: p.banner.clone(),
             })
@@ -227,7 +243,11 @@ pub async fn scan_udp_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
         }
     }
 
-    info!("UDP scan complete: {} open|filtered ports on {}", open_ports.len(), ip);
+    info!(
+        "UDP scan complete: {} open|filtered ports on {}",
+        open_ports.len(),
+        ip
+    );
     Ok(open_ports)
 }
 
@@ -276,7 +296,11 @@ async fn probe_udp_port(ip: IpAddr, port: u16) -> Option<Port> {
                 protocol: Protocol::UDP,
                 state: PortState::Open,
                 service: guess_udp_service(port),
-                banner: if banner.is_empty() { None } else { Some(banner) },
+                banner: if banner.is_empty() {
+                    None
+                } else {
+                    Some(banner)
+                },
             })
         }
         Ok(Err(e)) => {
@@ -329,11 +353,9 @@ fn build_udp_probe(port: u16) -> Vec<u8> {
             // SNMP GetRequest for sysDescr (1.3.6.1.2.1.1.1.0)
             // Minimal SNMPv1 GetRequest
             vec![
-                0x30, 0x26, 0x02, 0x01, 0x00, 0x04, 0x06, 0x70,
-                0x75, 0x62, 0x6c, 0x69, 0x63, 0xa0, 0x19, 0x02,
-                0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00,
-                0x30, 0x0e, 0x30, 0x0c, 0x06, 0x08, 0x2b, 0x06,
-                0x01, 0x02, 0x01, 0x01, 0x01, 0x00, 0x05, 0x00,
+                0x30, 0x26, 0x02, 0x01, 0x00, 0x04, 0x06, 0x70, 0x75, 0x62, 0x6c, 0x69, 0x63, 0xa0,
+                0x19, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00, 0x30, 0x0e, 0x30, 0x0c,
+                0x06, 0x08, 0x2b, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00, 0x05, 0x00,
             ]
         }
         1900 => {

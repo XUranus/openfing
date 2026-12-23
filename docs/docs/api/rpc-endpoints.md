@@ -1,7 +1,7 @@
 ---
 sidebar_position: 1
 title: RPC Endpoints
-description: HTTP JSON-RPC API reference for the OpenFing localhost server on port 9877.
+description: HTTP JSON-RPC API reference for the OpenFing localhost server on port 9821.
 ---
 
 import Mermaid from '@site/src/components/Mermaid';
@@ -9,14 +9,14 @@ import Mermaid from '@site/src/components/Mermaid';
 
 # RPC Endpoints
 
-The OpenFing desktop app exposes an **HTTP JSON-RPC server** on `http://127.0.0.1:9877` (localhost only). This allows external tools, scripts, and automation to control OpenFing without the Tauri IPC layer.
+The OpenFing desktop app exposes an **HTTP JSON-RPC server** on `http://127.0.0.1:9821` (localhost only). This allows external tools, scripts, and automation to control OpenFing without the Tauri IPC layer.
 
 ## Server Configuration
 
 | Property | Value |
 |----------|-------|
 | **Framework** | Axum 0.7 |
-| **Default port** | `9877` |
+| **Default port** | `9821` |
 | **Override port** | Set `OPENFING_RPC_PORT` environment variable |
 | **Bind address** | `127.0.0.1` (localhost only) |
 | **CORS origins** | `http://localhost`, `http://127.0.0.1` (plus the configured port) |
@@ -60,7 +60,7 @@ All endpoints return a JSON envelope:
 | `GET` | `/api/health` | Health check. Returns `{"status": "ok"}`. |
 
 ```bash
-curl http://127.0.0.1:9877/api/health
+curl http://127.0.0.1:9821/api/health
 ```
 
 ### Permissions
@@ -72,10 +72,10 @@ curl http://127.0.0.1:9877/api/health
 
 ```bash
 # Check if raw socket permissions are available
-curl -X POST http://127.0.0.1:9877/api/check_scan_permissions
+curl -X POST http://127.0.0.1:9821/api/check_scan_permissions
 
 # Request elevated permissions (Linux polkit)
-curl -X POST http://127.0.0.1:9877/api/request_elevation
+curl -X POST http://127.0.0.1:9821/api/request_elevation
 ```
 
 ### Scanner
@@ -92,28 +92,28 @@ curl -X POST http://127.0.0.1:9877/api/request_elevation
 
 ```bash
 # List network interfaces
-curl -X POST http://127.0.0.1:9877/api/get_interfaces
+curl -X POST http://127.0.0.1:9821/api/get_interfaces
 
 # Full network scan
-curl -X POST http://127.0.0.1:9877/api/scan_network \
+curl -X POST http://127.0.0.1:9821/api/scan_network \
   -H 'Content-Type: application/json' \
   -d '{"interface": {"name": "eth0", "ip": "192.168.1.100", "netmask": "255.255.255.0", "gateway": "192.168.1.1", "mac": null, "is_up": true, "is_loopback": false}}'
 
 # Scan a single host
-curl -X POST http://127.0.0.1:9877/api/scan_host \
+curl -X POST http://127.0.0.1:9821/api/scan_host \
   -H 'Content-Type: application/json' \
   -d '{"interface": {"name": "eth0", "ip": "192.168.1.100", "netmask": "255.255.255.0", "gateway": "192.168.1.1", "mac": null, "is_up": true, "is_loopback": false}, "ip": "192.168.1.42"}'
 
 # Scan specific UDP ports
-curl -X POST http://127.0.0.1:9877/api/scan_udp_ports \
+curl -X POST http://127.0.0.1:9821/api/scan_udp_ports \
   -H 'Content-Type: application/json' \
   -d '{"ip": "192.168.1.1"}'
 
 # Get scan progress (returns null if no scan running)
-curl -X POST http://127.0.0.1:9877/api/get_scan_progress
+curl -X POST http://127.0.0.1:9821/api/get_scan_progress
 
 # Get scan history (last 10)
-curl -X POST http://127.0.0.1:9877/api/get_scan_history \
+curl -X POST http://127.0.0.1:9821/api/get_scan_history \
   -H 'Content-Type: application/json' \
   -d '{"limit": 10}'
 ```
@@ -173,22 +173,22 @@ curl -X POST http://127.0.0.1:9877/api/get_scan_history \
 
 ```bash
 # Get security findings from last scan
-curl -X POST http://127.0.0.1:9877/api/get_security_findings
+curl -X POST http://127.0.0.1:9821/api/get_security_findings
 
 # Get router vulnerability analysis
-curl -X POST http://127.0.0.1:9877/api/get_router_vulns
+curl -X POST http://127.0.0.1:9821/api/get_router_vulns
 
 # Get camera detection findings
-curl -X POST http://127.0.0.1:9877/api/get_camera_findings
+curl -X POST http://127.0.0.1:9821/api/get_camera_findings
 
 # Get personalized network insights
-curl -X POST http://127.0.0.1:9877/api/get_network_insights
+curl -X POST http://127.0.0.1:9821/api/get_network_insights
 
 # Get comprehensive network report
-curl -X POST http://127.0.0.1:9877/api/get_network_report
+curl -X POST http://127.0.0.1:9821/api/get_network_report
 
 # Get bandwidth statistics
-curl -X POST http://127.0.0.1:9877/api/get_bandwidth_stats
+curl -X POST http://127.0.0.1:9821/api/get_bandwidth_stats
 ```
 
 ### Speed & Diagnostics
@@ -205,26 +205,26 @@ curl -X POST http://127.0.0.1:9877/api/get_bandwidth_stats
 
 ```bash
 # Run speed test
-curl -X POST http://127.0.0.1:9877/api/speed_test
+curl -X POST http://127.0.0.1:9821/api/speed_test
 
 # Run DNS benchmark (default domain)
-curl -X POST http://127.0.0.1:9877/api/dns_benchmark \
+curl -X POST http://127.0.0.1:9821/api/dns_benchmark \
   -H 'Content-Type: application/json' \
   -d '{"domain": "google.com"}'
 
 # Traceroute to a target
-curl -X POST http://127.0.0.1:9877/api/traceroute \
+curl -X POST http://127.0.0.1:9821/api/traceroute \
   -H 'Content-Type: application/json' \
   -d '{"target": "8.8.8.8", "max_hops": 20}'
 
 # Run network health check
-curl -X POST http://127.0.0.1:9877/api/network_health_check
+curl -X POST http://127.0.0.1:9821/api/network_health_check
 
 # Run ISP benchmark
-curl -X POST http://127.0.0.1:9877/api/run_isp_benchmark
+curl -X POST http://127.0.0.1:9821/api/run_isp_benchmark
 
 # Get speed test history
-curl -X POST http://127.0.0.1:9877/api/get_speed_history \
+curl -X POST http://127.0.0.1:9821/api/get_speed_history \
   -H 'Content-Type: application/json' \
   -d '{"limit": 5}'
 ```
@@ -274,17 +274,17 @@ curl -X POST http://127.0.0.1:9877/api/get_speed_history \
 
 ```bash
 # Get timeline events
-curl -X POST http://127.0.0.1:9877/api/get_timeline \
+curl -X POST http://127.0.0.1:9821/api/get_timeline \
   -H 'Content-Type: application/json' \
   -d '{"limit": 20, "offset": 0}'
 
 # Get presence history for a specific device
-curl -X POST http://127.0.0.1:9877/api/get_presence_history \
+curl -X POST http://127.0.0.1:9821/api/get_presence_history \
   -H 'Content-Type: application/json' \
   -d '{"ip": "192.168.1.42", "limit": 50}'
 
 # Get current presence status for all devices
-curl -X POST http://127.0.0.1:9877/api/get_all_presence
+curl -X POST http://127.0.0.1:9821/api/get_all_presence
 ```
 
 ### Device Blocking & Parental Controls
@@ -300,30 +300,30 @@ curl -X POST http://127.0.0.1:9877/api/get_all_presence
 
 ```bash
 # Block a device
-curl -X POST http://127.0.0.1:9877/api/block_device \
+curl -X POST http://127.0.0.1:9821/api/block_device \
   -H 'Content-Type: application/json' \
   -d '{"ip": "192.168.1.42", "mac": "AA:BB:CC:DD:EE:FF"}'
 
 # Unblock a device
-curl -X POST http://127.0.0.1:9877/api/unblock_device \
+curl -X POST http://127.0.0.1:9821/api/unblock_device \
   -H 'Content-Type: application/json' \
   -d '{"ip": "192.168.1.42"}'
 
 # List blocked devices
-curl -X POST http://127.0.0.1:9877/api/get_blocked_devices
+curl -X POST http://127.0.0.1:9821/api/get_blocked_devices
 
 # Add a parental control schedule (block from 22:00 to 07:00 on weekdays)
-curl -X POST http://127.0.0.1:9877/api/add_schedule_rule \
+curl -X POST http://127.0.0.1:9821/api/add_schedule_rule \
   -H 'Content-Type: application/json' \
   -d '{"device_ip": "192.168.1.50", "block_start_hour": 22, "block_end_hour": 7, "days_of_week": "Mon,Tue,Wed,Thu,Fri"}'
 
 # Remove a schedule rule
-curl -X POST http://127.0.0.1:9877/api/remove_schedule_rule \
+curl -X POST http://127.0.0.1:9821/api/remove_schedule_rule \
   -H 'Content-Type: application/json' \
   -d '{"id": 1}'
 
 # List all schedule rules
-curl -X POST http://127.0.0.1:9877/api/get_schedule_rules
+curl -X POST http://127.0.0.1:9821/api/get_schedule_rules
 ```
 
 ### Wake-on-LAN & Notifications
@@ -335,12 +335,12 @@ curl -X POST http://127.0.0.1:9877/api/get_schedule_rules
 
 ```bash
 # Send Wake-on-LAN magic packet
-curl -X POST http://127.0.0.1:9877/api/wake_on_lan \
+curl -X POST http://127.0.0.1:9821/api/wake_on_lan \
   -H 'Content-Type: application/json' \
   -d '{"mac": "AA:BB:CC:DD:EE:FF"}'
 
 # Send test notification (email/webhook)
-curl -X POST http://127.0.0.1:9877/api/send_test_notification
+curl -X POST http://127.0.0.1:9821/api/send_test_notification
 ```
 
 ### Settings
@@ -352,10 +352,10 @@ curl -X POST http://127.0.0.1:9877/api/send_test_notification
 
 ```bash
 # Get current settings
-curl -X POST http://127.0.0.1:9877/api/get_settings
+curl -X POST http://127.0.0.1:9821/api/get_settings
 
 # Save settings
-curl -X POST http://127.0.0.1:9877/api/save_settings \
+curl -X POST http://127.0.0.1:9821/api/save_settings \
   -H 'Content-Type: application/json' \
   -d '{
     "theme": "dark",

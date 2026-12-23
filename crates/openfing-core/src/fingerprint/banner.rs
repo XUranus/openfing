@@ -18,8 +18,8 @@ pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
     }
 
     // Linux distros — only classify as Server when combined with server software
-    if b.contains("ubuntu") || b.contains("debian") || b.contains("centos") ||
-       b.contains("fedora") {
+    if b.contains("ubuntu") || b.contains("debian") || b.contains("centos") || b.contains("fedora")
+    {
         return Some(DeviceType::Server);
     }
 
@@ -36,8 +36,12 @@ pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
         return Some(DeviceType::Smartphone);
     }
 
-    if b.contains("apache") || b.contains("nginx") || b.contains("iis") ||
-       b.contains("sshd") || b.contains("openssh") {
+    if b.contains("apache")
+        || b.contains("nginx")
+        || b.contains("iis")
+        || b.contains("sshd")
+        || b.contains("openssh")
+    {
         return Some(DeviceType::Server);
     }
 
@@ -49,9 +53,15 @@ pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
         return Some(DeviceType::SmartTV);
     }
 
-    if b.contains("sonos") || b.contains("amazon echo") || b.contains("alexa") ||
-       b.contains("chromecast") || b.contains("google home") || b.contains("homepod") ||
-       b.contains("bose") || b.contains("jbl") {
+    if b.contains("sonos")
+        || b.contains("amazon echo")
+        || b.contains("alexa")
+        || b.contains("chromecast")
+        || b.contains("google home")
+        || b.contains("homepod")
+        || b.contains("bose")
+        || b.contains("jbl")
+    {
         return Some(DeviceType::Speaker);
     }
 

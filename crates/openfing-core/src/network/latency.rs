@@ -45,10 +45,7 @@ pub async fn measure_latency(host: IpAddr) -> Result<LatencyMeasurement> {
 
     // RFC 3550 jitter: mean absolute difference between consecutive RTT samples
     let jitter = if rtts.len() >= 2 {
-        rtts.windows(2)
-            .map(|w| (w[1] - w[0]).abs())
-            .sum::<f64>()
-            / (rtts.len() - 1) as f64
+        rtts.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() / (rtts.len() - 1) as f64
     } else {
         0.0
     };

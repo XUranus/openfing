@@ -1,24 +1,31 @@
 pub mod arp;
-pub mod icmp;
-pub mod port;
-pub mod mdns;
-pub mod dns;
-pub mod security;
-pub mod router_vuln;
 pub mod camera_detect;
-pub mod netbios;
-pub mod snmp;
-pub mod upnp;
-pub mod ssdp;
-pub mod http_probe;
-pub mod privacy;
 pub mod dhcp;
+pub mod dns;
+pub mod http_probe;
+pub mod icmp;
+pub mod mdns;
+pub mod netbios;
+pub mod port;
+pub mod privacy;
+pub mod router_vuln;
+pub mod security;
+pub mod snmp;
+pub mod ssdp;
+pub mod upnp;
 
 use crate::model::*;
 use anyhow::Result;
 use futures::future::join_all;
 use std::net::IpAddr;
 use tracing::{debug, info};
+
+type DeviceProbeResult = (
+    IpAddr,
+    Option<netbios::NetbiosInfo>,
+    Option<snmp::SnmpInfo>,
+    Option<http_probe::HttpProbeResult>,
+);
 
 /// Configuration for scan behavior
 #[derive(Debug, Clone)]
@@ -49,7 +56,10 @@ pub struct Scanner {
 
 impl Scanner {
     pub fn new(interface: NetworkInterface) -> Self {
-        Self { interface, config: ScanConfig::default() }
+        Self {
+            interface,
+            config: ScanConfig::default(),
+        }
     }
 
     pub fn with_config(interface: NetworkInterface, config: ScanConfig) -> Self {
@@ -60,7 +70,13 @@ impl Scanner {
     pub async fn full_scan(&self) -> Result<Vec<Device>> {
         // 1. Device discovery — try raw-socket ARP first, fall back to rootless
         let mut devices = match arp::scan_subnet(&self.interface).await {
-            Ok(devices) => devices,
+            Ok(devices) if !devices.is_empty() => devices,
+            Ok(_) => {
+                info!("Raw ARP scan found no devices, trying rootless scan");
+                arp::scan_subnet_no_root(&self.interface)
+                    .await
+                    .unwrap_or_default()
+            }
             Err(e) => {
                 info!("ARP scan failed ({}), falling back to rootless scan", e);
                 arp::scan_subnet_no_root(&self.interface).await?
@@ -68,7 +84,8 @@ impl Scanner {
         };
 
         // 2. ICMP ping sweep for any missed hosts
-        let ping_results = icmp::ping_sweep_with_timeout(&self.interface, self.config.scan_timeout_ms).await?;
+        let ping_results =
+            icmp::ping_sweep_with_timeout(&self.interface, self.config.scan_timeout_ms).await?;
 
         // Merge ping results into device list
         for (ip, rtt, ttl) in ping_results {
@@ -88,14 +105,19 @@ impl Scanner {
             }
         }
 
+        // Enrich devices that only answered ICMP with MACs from the ARP cache.
+        arp::enrich_macs_from_cache(&mut devices);
+
         // 3. Reverse DNS for hostnames (concurrent, 3s per-lookup timeout)
-        let dns_futs: Vec<_> = devices.iter()
+        let dns_futs: Vec<_> = devices
+            .iter()
             .filter(|d| d.hostname.is_none())
             .map(|d| async move {
                 let result = tokio::time::timeout(
                     std::time::Duration::from_secs(3),
                     dns::reverse_lookup(d.ip),
-                ).await;
+                )
+                .await;
                 (d.ip, result.ok().and_then(|r| r.ok()))
             })
             .collect();
@@ -132,9 +154,12 @@ impl Scanner {
 
         // 4b. DHCP lease discovery — enrich existing devices + find DHCP-only hosts
         {
-            let dhcp_new = dhcp::enrich_from_dhcp(&mut devices);
+            let dhcp_new = dhcp::enrich_from_dhcp(&mut devices, &self.interface);
             if !dhcp_new.is_empty() {
-                debug!("DHCP discovered {} new devices not found by ARP/ICMP", dhcp_new.len());
+                debug!(
+                    "DHCP discovered {} new devices not found by ARP/ICMP",
+                    dhcp_new.len()
+                );
                 devices.extend(dhcp_new);
             }
         }
@@ -157,7 +182,7 @@ impl Scanner {
                         if device.device_model.is_none() {
                             if let Some(model) = &info.model_name {
                                 let model_str = if let Some(mfr) = &info.manufacturer {
-                                    format!("{} {}", mfr, model)
+                                    format!("{mfr} {model}")
                                 } else {
                                     model.clone()
                                 };
@@ -180,37 +205,62 @@ impl Scanner {
         let config = self.config.clone();
         let iface_ip = self.interface.ip;
 
+        let scan_concurrency = config.port_scan_concurrency;
+        let extended_ports = config.use_extended_ports;
+
         // Separate local device (quick scan) from remote devices (parallel scan)
         for device in &mut devices {
             if device.ip == iface_ip {
-                if let Ok(tcp_ports) = port::scan_common_ports_with_concurrency(device.ip, 200).await {
-                    device.open_ports = tcp_ports;
+                let tcp_ports = if extended_ports {
+                    port::scan_ports_with_concurrency(
+                        device.ip,
+                        port::EXTENDED_PORTS,
+                        scan_concurrency,
+                    )
+                    .await
+                    .unwrap_or_default()
+                } else {
+                    port::scan_common_ports_with_concurrency(device.ip, scan_concurrency)
+                        .await
+                        .unwrap_or_default()
+                };
+                let mut open_ports = tcp_ports;
+                if let Ok(udp_ports) = port::scan_udp_ports(device.ip, port::COMMON_UDP_PORTS).await
+                {
+                    open_ports.extend(udp_ports.into_iter().filter(|p| p.state == PortState::Open));
                 }
-                if let Ok(udp_ports) = port::scan_udp_ports(device.ip, &port::COMMON_UDP_PORTS).await {
-                    device.open_ports.extend(udp_ports);
-                }
+                device.open_ports = open_ports;
                 device.services = port::identify_services(&device.open_ports);
             }
         }
 
         // Scan remote devices concurrently (TCP + UDP per device, multiple devices in parallel)
-        let remote_ips: Vec<IpAddr> = devices.iter()
+        let remote_ips: Vec<IpAddr> = devices
+            .iter()
             .filter(|d| d.ip != iface_ip)
             .map(|d| d.ip)
             .collect();
 
-        let scan_concurrency = config.port_scan_concurrency;
-        let scan_results: Vec<(IpAddr, Vec<Port>)> = futures::future::join_all(
-            remote_ips.into_iter().map(|ip| async move {
-                let mut ports = port::scan_common_ports_with_concurrency(ip, scan_concurrency)
-                    .await
-                    .unwrap_or_default();
-                if let Ok(udp_ports) = port::scan_udp_ports(ip, &port::COMMON_UDP_PORTS).await {
-                    ports.extend(udp_ports);
+        use futures::stream::StreamExt;
+        let scan_results: Vec<(IpAddr, Vec<Port>)> =
+            futures::stream::iter(remote_ips.into_iter().map(|ip| async move {
+                let mut ports = if extended_ports {
+                    port::scan_ports_with_concurrency(ip, port::EXTENDED_PORTS, scan_concurrency)
+                        .await
+                        .unwrap_or_default()
+                } else {
+                    port::scan_common_ports_with_concurrency(ip, scan_concurrency)
+                        .await
+                        .unwrap_or_default()
+                };
+                if let Ok(udp_ports) = port::scan_udp_ports(ip, port::COMMON_UDP_PORTS).await {
+                    ports.extend(udp_ports.into_iter().filter(|p| p.state == PortState::Open));
                 }
                 (ip, ports)
-            })
-        ).await;
+            }))
+            .buffer_unordered(16)
+            .collect()
+            .await;
 
         // Apply scan results back to devices
         for (ip, ports) in scan_results {
@@ -221,27 +271,36 @@ impl Scanner {
         }
 
         // 6. Extended probes — run concurrently across all remote devices
-        let probe_ips: Vec<(IpAddr, bool)> = devices.iter()
+        let probe_ips: Vec<(IpAddr, bool)> = devices
+            .iter()
             .filter(|d| d.ip != iface_ip)
             .map(|d| {
                 let has_http = d.open_ports.iter().any(|p| {
-                    matches!(p.number, 80 | 443 | 8080 | 8443 | 8000 | 8888) && p.protocol == Protocol::TCP
+                    matches!(p.number, 80 | 443 | 8080 | 8443 | 8000 | 8888)
+                        && p.protocol == Protocol::TCP
                 });
                 (d.ip, has_http || d.is_gateway)
             })
             .collect();
 
-        let probe_results: Vec<(IpAddr, Option<netbios::NetbiosInfo>, Option<snmp::SnmpInfo>, Option<http_probe::HttpProbeResult>)> =
-            futures::future::join_all(probe_ips.into_iter().map(|(ip, try_http)| async move {
+        let probe_results: Vec<DeviceProbeResult> =
+            futures::stream::iter(probe_ips.into_iter().map(|(ip, try_http)| async move {
                 let (nb, snmp, http) = tokio::join!(
                     netbios::query_netbios_name(ip),
                     snmp::query_snmp(ip),
                     async {
-                        if try_http { http_probe::probe_http_ports(ip).await } else { None }
+                        if try_http {
+                            http_probe::probe_http_ports(ip).await
+                        } else {
+                            None
+                        }
                     },
                 );
                 (ip, nb, snmp, http)
-            })).await;
+            }))
+            .buffer_unordered(16)
+            .collect()
+            .await;
 
         // Apply probe results
         for (ip, nb, snmp_info, http) in probe_results {
@@ -272,8 +331,13 @@ impl Scanner {
         // Add local machine if not already discovered
         let iface_ip = self.interface.ip;
         if !devices.iter().any(|d| d.ip == iface_ip) {
-            let iface_mac = self.interface.mac.as_ref()
-                .and_then(|s| if s.is_empty() { None } else { Some(MacAddress::new(s)) });
+            let iface_mac = self.interface.mac.as_ref().and_then(|s| {
+                if s.is_empty() {
+                    None
+                } else {
+                    Some(MacAddress::new(s))
+                }
+            });
 
             // Get hostname from OS
             let hostname = get_local_hostname();
@@ -297,10 +361,21 @@ impl Scanner {
             local_device.is_local = true;
 
             // Quick port scan on localhost for service detection
-            if let Ok(ports) = port::scan_common_ports_with_concurrency(iface_ip, 200).await {
-                local_device.open_ports = ports;
-                local_device.services = port::identify_services(&local_device.open_ports);
+            let tcp_ports = if extended_ports {
+                port::scan_ports_with_concurrency(iface_ip, port::EXTENDED_PORTS, scan_concurrency)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                port::scan_common_ports_with_concurrency(iface_ip, scan_concurrency)
+                    .await
+                    .unwrap_or_default()
+            };
+            let mut open_ports = tcp_ports;
+            if let Ok(udp_ports) = port::scan_udp_ports(iface_ip, port::COMMON_UDP_PORTS).await {
+                open_ports.extend(udp_ports.into_iter().filter(|p| p.state == PortState::Open));
             }
+            local_device.open_ports = open_ports;
+            local_device.services = port::identify_services(&local_device.open_ports);
 
             devices.push(local_device);
         } else {
@@ -321,30 +396,44 @@ impl Scanner {
         device.is_gateway = self.interface.gateway == Some(ip);
         device.is_local = self.interface.ip == ip;
 
-        // Ping first (get RTT + TTL for OS fingerprinting)
-        match icmp::ping_with_ttl(ip).await {
+        // Ping first (get RTT + TTL for OS fingerprinting). A failed ping does
+        // not mean the host is offline — many devices drop ICMP, so still run
+        // the port scan below and decide liveness from the combined results.
+        let ping_ok = match icmp::ping_with_ttl(ip).await {
             Ok((rtt, ttl)) => {
                 device.rtt_ms = Some(rtt);
                 device.status = DeviceStatus::Online;
                 device.os_guess = icmp::guess_os_from_ttl(ttl);
+                true
             }
-            Err(_) => {
-                device.status = DeviceStatus::Offline;
-                return Ok(device);
-            }
-        }
+            Err(_) => false,
+        };
 
         // TCP port scan (common or extended based on config)
         let tcp_ports = if self.config.use_extended_ports {
-            port::scan_ports_with_concurrency(ip, port::EXTENDED_PORTS, self.config.port_scan_concurrency).await?
+            port::scan_ports_with_concurrency(
+                ip,
+                port::EXTENDED_PORTS,
+                self.config.port_scan_concurrency,
+            )
+            .await?
         } else {
             port::scan_common_ports_with_concurrency(ip, self.config.port_scan_concurrency).await?
         };
         device.open_ports = tcp_ports;
 
-        // UDP port scan (SNMP/SSDP/DNS/etc.)
-        if let Ok(udp_ports) = port::scan_udp_ports(ip, &port::COMMON_UDP_PORTS).await {
-            device.open_ports.extend(udp_ports);
+        // UDP port scan — only keep confirmed open ports in open_ports
+        if let Ok(udp_ports) = port::scan_udp_ports(ip, port::COMMON_UDP_PORTS).await {
+            device
+                .open_ports
+                .extend(udp_ports.into_iter().filter(|p| p.state == PortState::Open));
+        }
+
+        let has_open_ports = !device.open_ports.is_empty();
+        if ping_ok || has_open_ports {
+            device.status = DeviceStatus::Online;
+        } else {
+            device.status = DeviceStatus::Offline;
         }
 
         // Identify services from ports
@@ -355,12 +444,17 @@ impl Scanner {
             device.hostname = Some(name);
         }
 
-        // Run extended probes concurrently — always try, don't gate on ports
-        let (netbios_result, snmp_result, http_result) = tokio::join!(
-            netbios::query_netbios_name(ip),
-            snmp::query_snmp(ip),
-            http_probe::probe_http_ports(ip),
-        );
+        // Run extended probes concurrently — skip probes when the host appears
+        // completely silent to keep offline scans fast.
+        let (netbios_result, snmp_result, http_result) = if ping_ok || has_open_ports {
+            tokio::join!(
+                netbios::query_netbios_name(ip),
+                snmp::query_snmp(ip),
+                http_probe::probe_http_ports(ip),
+            )
+        } else {
+            (None, None, None)
+        };
 
         // Apply NetBIOS results
         if let Some(nb) = netbios_result {
@@ -379,7 +473,10 @@ impl Scanner {
 
         // Apply HTTP probe results
         if let Some(http) = http_result {
-            debug!("HTTP probe on {}: server={:?}, title={:?}", ip, http.server, http.title);
+            debug!(
+                "HTTP probe on {}: server={:?}, title={:?}",
+                ip, http.server, http.title
+            );
             device.http_server = http.server;
             device.http_title = http.title;
         }

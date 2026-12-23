@@ -167,7 +167,8 @@ fn check_management_ports(device: &Device, findings: &mut Vec<RouterVulnFinding>
                     severity: RiskLevel::High,
                     title: "Telnet enabled on router".into(),
                     description: "Telnet transmits all data including passwords in cleartext. \
-                                  Attackers on the network can intercept credentials.".into(),
+                                  Attackers on the network can intercept credentials."
+                        .into(),
                     recommendation: "Disable Telnet and use SSH (port 22) for management.".into(),
                 });
             }
@@ -183,8 +184,11 @@ fn check_management_ports(device: &Device, findings: &mut Vec<RouterVulnFinding>
                 findings.push(RouterVulnFinding {
                     severity: RiskLevel::Medium,
                     title: "Alternative HTTP port open on router".into(),
-                    description: format!("Port {} is open, which may indicate a secondary \
-                                         web management interface or proxy service.", port.number),
+                    description: format!(
+                        "Port {} is open, which may indicate a secondary \
+                                         web management interface or proxy service.",
+                        port.number
+                    ),
                     recommendation: "Verify this service is intentional and secured.".into(),
                 });
             }
@@ -193,7 +197,8 @@ fn check_management_ports(device: &Device, findings: &mut Vec<RouterVulnFinding>
                     severity: RiskLevel::High,
                     title: "RDP exposed on router".into(),
                     description: "Remote Desktop Protocol is exposed. This is unusual for routers \
-                                  and may indicate a compromised device.".into(),
+                                  and may indicate a compromised device."
+                        .into(),
                     recommendation: "Investigate why RDP is running on the router.".into(),
                 });
             }
@@ -204,8 +209,11 @@ fn check_management_ports(device: &Device, findings: &mut Vec<RouterVulnFinding>
                         findings.push(RouterVulnFinding {
                             severity: RiskLevel::Medium,
                             title: "Outdated SSH server on router".into(),
-                            description: format!("SSH server banner indicates an old version: {}", banner),
-                            recommendation: "Update router firmware to get latest SSH server.".into(),
+                            description: format!(
+                                "SSH server banner indicates an old version: {banner}"
+                            ),
+                            recommendation: "Update router firmware to get latest SSH server."
+                                .into(),
                         });
                     }
                 }
@@ -224,7 +232,8 @@ fn check_upnp_exposure(device: &Device, findings: &mut Vec<RouterVulnFinding>) {
                 title: "UPnP/SSDP exposed on router".into(),
                 description: "UPnP allows devices to automatically configure port forwarding. \
                               Malware can exploit this to open ports to the internet without \
-                              your knowledge.".into(),
+                              your knowledge."
+                    .into(),
                 recommendation: "Disable UPnP on the router unless specifically needed.".into(),
             });
             break;
@@ -243,7 +252,8 @@ fn check_dns_issues(device: &Device, findings: &mut Vec<RouterVulnFinding>) {
             severity: RiskLevel::Low,
             title: "Router DNS without hostname".into(),
             description: "The router is running DNS but has no hostname set, which may \
-                          indicate default configuration.".into(),
+                          indicate default configuration."
+                .into(),
             recommendation: "Set a custom hostname on the router.".into(),
         });
     }
@@ -259,8 +269,10 @@ fn check_remote_management(device: &Device, findings: &mut Vec<RouterVulnFinding
         findings.push(RouterVulnFinding {
             severity: RiskLevel::Medium,
             title: "Router web interface uses HTTP (not HTTPS)".into(),
-            description: "The router's web management interface is accessible over unencrypted HTTP. \
-                          Credentials can be intercepted on the local network.".into(),
+            description:
+                "The router's web management interface is accessible over unencrypted HTTP. \
+                          Credentials can be intercepted on the local network."
+                    .into(),
             recommendation: "Enable HTTPS for the router's web interface if supported.".into(),
         });
     }
@@ -288,19 +300,37 @@ fn check_firmware_vulns(device: &Device, findings: &mut Vec<RouterVulnFinding>) 
 
         // Check for known vulnerable router firmware indicators
         let vulnerable_indicators = [
-            ("goahead", "GoAhead webserver — often found on routers with default credentials"),
-            ("mini_httpd", "mini_httpd — older versions have known vulnerabilities"),
-            ("thttpd", "thttpd — older versions have known buffer overflow vulnerabilities"),
-            ("lighttpd/1.4.35", "Lighttpd 1.4.35 — outdated version with known vulnerabilities"),
-            ("apache/2.2", "Apache 2.2 — end-of-life, multiple known vulnerabilities"),
-            ("boa/", "Boa webserver — discontinued, multiple known vulnerabilities"),
+            (
+                "goahead",
+                "GoAhead webserver — often found on routers with default credentials",
+            ),
+            (
+                "mini_httpd",
+                "mini_httpd — older versions have known vulnerabilities",
+            ),
+            (
+                "thttpd",
+                "thttpd — older versions have known buffer overflow vulnerabilities",
+            ),
+            (
+                "lighttpd/1.4.35",
+                "Lighttpd 1.4.35 — outdated version with known vulnerabilities",
+            ),
+            (
+                "apache/2.2",
+                "Apache 2.2 — end-of-life, multiple known vulnerabilities",
+            ),
+            (
+                "boa/",
+                "Boa webserver — discontinued, multiple known vulnerabilities",
+            ),
         ];
 
         for (indicator, description) in &vulnerable_indicators {
             if server_lower.contains(indicator) {
                 findings.push(RouterVulnFinding {
                     severity: RiskLevel::Medium,
-                    title: format!("Potentially vulnerable web server: {}", server),
+                    title: format!("Potentially vulnerable web server: {server}"),
                     description: description.to_string(),
                     recommendation: "Update router firmware to the latest version.".into(),
                 });
@@ -313,15 +343,22 @@ fn check_firmware_vulns(device: &Device, findings: &mut Vec<RouterVulnFinding>) 
     if let Some(title) = &device.http_title {
         let title_lower = title.to_lowercase();
         let default_pages = [
-            "router login", "router configuration", "default gateway",
-            "tl-wr", "tl-wa", "dir-", "wrt", "linksys", "netgear",
+            "router login",
+            "router configuration",
+            "default gateway",
+            "tl-wr",
+            "tl-wa",
+            "dir-",
+            "wrt",
+            "linksys",
+            "netgear",
         ];
         for pattern in &default_pages {
             if title_lower.contains(pattern) {
                 findings.push(RouterVulnFinding {
                     severity: RiskLevel::Low,
                     title: "Router login page is accessible".into(),
-                    description: format!("Router web interface title: '{}'. This page should not be accessible from outside the network.", title),
+                    description: format!("Router web interface title: '{title}'. This page should not be accessible from outside the network."),
                     recommendation: "Disable remote management and use HTTPS if available.".into(),
                 });
                 break;
@@ -336,7 +373,8 @@ fn check_firmware_vulns(device: &Device, findings: &mut Vec<RouterVulnFinding>) 
             severity: RiskLevel::Medium,
             title: "WPS (Wi-Fi Protected Setup) detected".into(),
             description: "WPS PIN mode is vulnerable to brute-force attacks. \
-                          An attacker can crack the PIN in hours.".into(),
+                          An attacker can crack the PIN in hours."
+                .into(),
             recommendation: "Disable WPS on the router.".into(),
         });
     }
@@ -379,7 +417,8 @@ fn check_wan_exposure(device: &Device, findings: &mut Vec<RouterVulnFinding>) {
             severity: RiskLevel::Medium,
             title: "UPnP + HTTP management combo detected".into(),
             description: "Both UPnP and HTTP management are active. \
-                          UPnP can be used to forward ports to the management interface.".into(),
+                          UPnP can be used to forward ports to the management interface."
+                .into(),
             recommendation: "Disable UPnP and use manual port forwarding if needed.".into(),
         });
     }
@@ -407,15 +446,25 @@ pub fn compute_router_security_score(device: &Device) -> RouterSecurityScore {
     for def in PORT_CHECKS {
         let found = device.open_ports.iter().any(|p| {
             p.number == def.port
-                || (def.check_service && def.service_match
-                    .map(|svc| p.service.as_deref() == Some(svc))
-                    .unwrap_or(false))
+                || (def.check_service
+                    && def
+                        .service_match
+                        .map(|svc| p.service.as_deref() == Some(svc))
+                        .unwrap_or(false))
         });
         checks.push(RouterCheck {
             name: def.name.into(),
             passed: !found,
-            severity: if found { def.severity.clone() } else { RiskLevel::Low },
-            description: if found { def.fail_desc.into() } else { def.pass_desc.into() },
+            severity: if found {
+                def.severity.clone()
+            } else {
+                RiskLevel::Low
+            },
+            description: if found {
+                def.fail_desc.into()
+            } else {
+                def.pass_desc.into()
+            },
         });
         if found {
             score = score.saturating_sub(def.penalty);
@@ -432,7 +481,11 @@ pub fn compute_router_security_score(device: &Device) -> RouterSecurityScore {
     checks.push(RouterCheck {
         name: "HTTPS management".into(),
         passed: !https_missing,
-        severity: if https_missing { RiskLevel::Medium } else { RiskLevel::Low },
+        severity: if https_missing {
+            RiskLevel::Medium
+        } else {
+            RiskLevel::Low
+        },
         description: if https_missing {
             "Web management uses HTTP (unencrypted) — credentials can be intercepted".into()
         } else {
@@ -444,7 +497,9 @@ pub fn compute_router_security_score(device: &Device) -> RouterSecurityScore {
     }
 
     // Ad-hoc check: SSH banner (port 22)
-    let ssh_outdated = device.open_ports.iter()
+    let ssh_outdated = device
+        .open_ports
+        .iter()
         .find(|p| p.number == 22)
         .and_then(|p| p.banner.as_deref())
         .map(|b| b.contains("dropbear") && b.contains("2011"))
@@ -452,7 +507,11 @@ pub fn compute_router_security_score(device: &Device) -> RouterSecurityScore {
     checks.push(RouterCheck {
         name: "SSH up to date".into(),
         passed: !ssh_outdated,
-        severity: if ssh_outdated { RiskLevel::Medium } else { RiskLevel::Low },
+        severity: if ssh_outdated {
+            RiskLevel::Medium
+        } else {
+            RiskLevel::Low
+        },
         description: if ssh_outdated {
             "SSH server version is outdated".into()
         } else {

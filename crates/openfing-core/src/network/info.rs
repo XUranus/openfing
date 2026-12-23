@@ -42,10 +42,14 @@ pub async fn detect_public_ip() -> Option<IpAddr> {
 /// Detect DNS servers from the system
 pub fn detect_dns_servers() -> Vec<IpAddr> {
     #[cfg(unix)]
-    { detect_dns_servers_unix() }
+    {
+        detect_dns_servers_unix()
+    }
 
     #[cfg(windows)]
-    { detect_dns_servers_windows() }
+    {
+        detect_dns_servers_windows()
+    }
 }
 
 /// Detect DNS servers from /etc/resolv.conf (Linux/macOS)
@@ -73,7 +77,11 @@ fn detect_dns_servers_windows() -> Vec<IpAddr> {
     let mut servers = Vec::new();
 
     if let Ok(output) = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", "Get-DnsClientServerAddress | Select-Object -ExpandProperty ServerAddresses"])
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-DnsClientServerAddress | Select-Object -ExpandProperty ServerAddresses",
+        ])
         .output()
     {
         if output.status.success() {
@@ -105,7 +113,13 @@ fn detect_dns_servers_windows() -> Vec<IpAddr> {
                         continue;
                     }
                     if in_dns_section {
-                        if trimmed.is_empty() || (trimmed.contains(':') && !trimmed.chars().next().map_or(false, |c| c.is_ascii_digit() || c == '[')) {
+                        if trimmed.is_empty()
+                            || (trimmed.contains(':')
+                                && !trimmed
+                                    .chars()
+                                    .next()
+                                    .map_or(false, |c| c.is_ascii_digit() || c == '['))
+                        {
                             in_dns_section = false;
                         } else if let Ok(ip) = trimmed.parse::<IpAddr>() {
                             servers.push(ip);
@@ -138,8 +152,8 @@ pub fn detect_ssid() -> Option<String> {
             if output.status.success() {
                 let text = String::from_utf8_lossy(&output.stdout);
                 for line in text.lines() {
-                    if line.starts_with("yes:") {
-                        return Some(line[4..].to_string());
+                    if let Some(ssid) = line.strip_prefix("yes:") {
+                        return Some(ssid.to_string());
                     }
                 }
             }

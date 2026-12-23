@@ -4,12 +4,16 @@ use crate::model::*;
 /// UDP ports are also included in the port list.
 pub fn classify_by_ports(ports: &[Port]) -> DeviceType {
     // Only consider OPEN ports for classification — Closed/OpenFiltered are noise
-    let tcp_ports: Vec<u16> = ports.iter()
+    let tcp_ports: Vec<u16> = ports
+        .iter()
         .filter(|p| p.protocol == Protocol::TCP && p.state == PortState::Open)
-        .map(|p| p.number).collect();
-    let udp_ports: Vec<u16> = ports.iter()
+        .map(|p| p.number)
+        .collect();
+    let udp_ports: Vec<u16> = ports
+        .iter()
         .filter(|p| p.protocol == Protocol::UDP && p.state == PortState::Open)
-        .map(|p| p.number).collect();
+        .map(|p| p.number)
+        .collect();
 
     // ── Router / Network device ──
     // SNMP (161), BGP (179), MikroTik Winbox (8291) — strong signals
@@ -17,8 +21,9 @@ pub fn classify_by_ports(ports: &[Port]) -> DeviceType {
         return DeviceType::Router;
     }
     // DNS (53) + HTTP admin (80/443) — very common router profile
-    if (tcp_ports.contains(&53) || udp_ports.contains(&53)) &&
-       (tcp_ports.contains(&80) || tcp_ports.contains(&443)) {
+    if (tcp_ports.contains(&53) || udp_ports.contains(&53))
+        && (tcp_ports.contains(&80) || tcp_ports.contains(&443))
+    {
         return DeviceType::Router;
     }
     // UPnP (1900) + HTTP — typical for routers, IoT gateways
@@ -40,14 +45,19 @@ pub fn classify_by_ports(ports: &[Port]) -> DeviceType {
     }
 
     // ── Game console ──
-    if tcp_ports.contains(&3074) { return DeviceType::GameConsole; } // Xbox
+    if tcp_ports.contains(&3074) {
+        return DeviceType::GameConsole;
+    } // Xbox
     if tcp_ports.contains(&9293) || tcp_ports.contains(&3478) {
         return DeviceType::GameConsole; // PlayStation
     }
 
     // ── Server ──
     let server_ports = [22, 3306, 5432, 6379, 27017, 8080, 443, 80];
-    let server_count = server_ports.iter().filter(|p| tcp_ports.contains(p)).count();
+    let server_count = server_ports
+        .iter()
+        .filter(|p| tcp_ports.contains(p))
+        .count();
     if server_count >= 3 {
         return DeviceType::Server;
     }

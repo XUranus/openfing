@@ -1,10 +1,12 @@
-use openfing_core::settings::AppSettings;
+use super::scan::AppState;
+use openfing_core::api::ApiConfig;
+use openfing_core::settings::{self, AppSettings};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use tauri::Manager;
-use tracing_subscriber::EnvFilter;
-use tracing_subscriber::reload::Handle;
 use tracing_subscriber::registry::Registry;
+use tracing_subscriber::reload::Handle;
+use tracing_subscriber::EnvFilter;
 
 /// Global reload handle for dynamic log level changes.
 static LOG_RELOAD_HANDLE: OnceLock<Handle<EnvFilter, Registry>> = OnceLock::new();
@@ -29,42 +31,83 @@ pub fn get_settings(app: tauri::AppHandle) -> Result<AppSettings, String> {
         return Ok(AppSettings::default());
     }
 
-    let content = std::fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read settings: {}", e))?;
+    let content =
+        std::fs::read_to_string(&path).map_err(|e| format!("Failed to read settings: {e}"))?;
 
-    serde_json::from_str(&content)
-        .map_err(|e| format!("Failed to parse settings: {}", e))
+    serde_json::from_str::<AppSettings>(&content)
+        .map(|s| s.sanitized())
+        .map_err(|e| format!("Failed to parse settings: {e}"))
 }
 
 #[tauri::command]
-pub fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
-    let path = settings_path(&app);
+pub fn save_settings(
+    app: tauri::AppHandle,
+    settings: AppSettings,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let settings = settings.clone().sanitized();
+    settings::save_settings(&config_dir, &settings)?;
 
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create config dir: {}", e))?;
+    // Apply log level immediately (best effort; settings file is already saved).
+    let _ = apply_log_level(&settings.log_level);
+
+    // Restart the REST API if enabled/port/key changed.
+    sync_api_server(&state, &settings);
+
+    Ok(())
+}
+
+/// Apply a log level to the reloadable tracing filter.
+pub fn apply_log_level(level: &str) -> Result<(), String> {
+    let handle = LOG_RELOAD_HANDLE
+        .get()
+        .ok_or("Log reload handle not initialized")?;
+    let filter =
+        EnvFilter::try_new(level).map_err(|e| format!("Invalid log level '{level}': {e}"))?;
+    handle
+        .modify(|layer| *layer = filter)
+        .map_err(|e| format!("Failed to set log level: {e}"))?;
+    Ok(())
+}
+
+/// Start (or restart) the REST API server according to settings.
+pub fn sync_api_server(state: &AppState, settings: &AppSettings) {
+    if let Ok(mut guard) = state.api_task.lock() {
+        if let Some(handle) = guard.take() {
+            handle.abort();
+        }
     }
 
-    let json = serde_json::to_string_pretty(&settings)
-        .map_err(|e| format!("Failed to serialize settings: {}", e))?;
+    if !settings.api_enabled {
+        return;
+    }
 
-    std::fs::write(&path, json)
-        .map_err(|e| format!("Failed to write settings: {}", e))?;
-
-    tracing::info!("Settings saved to {}", path.display());
-    Ok(())
+    let scanner = state.scanner.clone();
+    let config = ApiConfig {
+        port: settings.api_port,
+        api_key: if settings.api_key.is_empty() {
+            None
+        } else {
+            Some(settings.api_key.clone())
+        },
+    };
+    let handle = tauri::async_runtime::spawn(async move {
+        if let Err(e) = openfing_core::api::start_api_server(scanner, config).await {
+            tracing::warn!("API server error: {}", e);
+        }
+    });
+    if let Ok(mut guard) = state.api_task.lock() {
+        *guard = Some(handle);
+    }
 }
 
 #[tauri::command]
 pub fn set_log_level(level: String) -> Result<(), String> {
-    let handle = LOG_RELOAD_HANDLE
-        .get()
-        .ok_or("Log reload handle not initialized")?;
-    let filter = EnvFilter::try_new(&level)
-        .map_err(|e| format!("Invalid log level '{}': {}", level, e))?;
-    handle
-        .modify(|layer| *layer = filter)
-        .map_err(|e| format!("Failed to set log level: {}", e))?;
+    apply_log_level(&level)?;
     tracing::info!("Log level changed to: {}", level);
     Ok(())
 }

@@ -44,7 +44,7 @@ async fn ping_with_ttl_and_timeout(host: IpAddr, timeout_ms: u64) -> Result<(f64
     }
 
     if received == 0 {
-        anyhow::bail!("Host {} unreachable", host);
+        anyhow::bail!("Host {host} unreachable");
     }
 
     Ok((total_rtt / received as f64, last_ttl))
@@ -67,7 +67,10 @@ pub fn guess_os_from_ttl(ttl: u8) -> Option<String> {
 }
 
 /// ICMP ping sweep across the subnet with configurable timeout, returns (ip, rtt, ttl)
-pub async fn ping_sweep_with_timeout(iface: &NetworkInterface, timeout_ms: u64) -> Result<Vec<(IpAddr, f64, u8)>> {
+pub async fn ping_sweep_with_timeout(
+    iface: &NetworkInterface,
+    timeout_ms: u64,
+) -> Result<Vec<(IpAddr, f64, u8)>> {
     let (network_ip, prefix_len) = match (iface.ip, iface.netmask) {
         (IpAddr::V4(ip), IpAddr::V4(mask)) => {
             let net = Ipv4Addr::from(u32::from(ip) & u32::from(mask));
@@ -76,12 +79,19 @@ pub async fn ping_sweep_with_timeout(iface: &NetworkInterface, timeout_ms: u64) 
         _ => anyhow::bail!("IPv4 required for ping sweep"),
     };
 
-    let host_count = 2u32.pow(32 - prefix_len) - 2;
-    if host_count > 65536 {
+    if prefix_len >= 31 {
+        anyhow::bail!("Subnet /{prefix_len} is too small for a ping sweep");
+    }
+    let host_count_u64 = 2u64.pow(32 - prefix_len) - 2;
+    if host_count_u64 > 65536 {
         anyhow::bail!("Subnet too large for ping sweep");
     }
+    let host_count = host_count_u64 as u32;
 
-    info!("Starting ICMP ping sweep on {}/{} (timeout={}ms)", network_ip, prefix_len, timeout_ms);
+    info!(
+        "Starting ICMP ping sweep on {}/{} (timeout={}ms)",
+        network_ip, prefix_len, timeout_ms
+    );
 
     let net_u32 = u32::from(network_ip);
     let iface_ip = match iface.ip {
@@ -90,36 +100,35 @@ pub async fn ping_sweep_with_timeout(iface: &NetworkInterface, timeout_ms: u64) 
     };
 
     let mut results = Vec::new();
+    let timeout_ms = timeout_ms.max(50);
 
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(100));
-    let mut handles: Vec<tokio::task::JoinHandle<Result<Option<(IpAddr, f64, u8)>>>> = Vec::new();
-
-    for i in 1..=host_count {
-        let target = IpAddr::V4(Ipv4Addr::from(net_u32 + i));
-        if target == iface_ip {
-            continue;
+    // Bound concurrency to 64 hosts at a time to avoid creating hundreds of
+    // raw sockets simultaneously.
+    for chunk_start in (1..=host_count).step_by(64) {
+        let chunk_end = (chunk_start + 64).min(host_count + 1);
+        let mut handles = Vec::new();
+        for i in chunk_start..chunk_end {
+            let target = IpAddr::V4(Ipv4Addr::from(net_u32 + i));
+            if target == iface_ip {
+                continue;
+            }
+            handles.push(tokio::spawn(async move {
+                match ping_with_ttl_and_timeout(target, timeout_ms).await {
+                    Ok((rtt, ttl)) => Some((target, rtt, ttl)),
+                    Err(_) => None,
+                }
+            }));
         }
 
-        let sem = sem.clone();
-        let handle = tokio::spawn(async move {
-            let _permit = sem.acquire_owned().await.map_err(|e| anyhow::anyhow!("Semaphore closed: {}", e))?;
-            match ping_with_ttl_and_timeout(target, timeout_ms).await {
-                Ok((rtt, ttl)) => Ok::<Option<(IpAddr, f64, u8)>, anyhow::Error>(Some((target, rtt, ttl))),
-                Err(_) => Ok::<Option<(IpAddr, f64, u8)>, anyhow::Error>(None),
+        for handle in handles {
+            match handle.await {
+                Ok(Some(entry)) => {
+                    debug!("Ping reply: {} ({}ms, ttl={})", entry.0, entry.1, entry.2);
+                    results.push(entry);
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!("Ping task panicked: {}", e),
             }
-        });
-        handles.push(handle);
-    }
-
-    for handle in handles {
-        match handle.await {
-            Ok(Ok(Some(entry))) => {
-                debug!("Ping reply: {} ({}ms, ttl={})", entry.0, entry.1, entry.2);
-                results.push(entry);
-            }
-            Ok(Ok(None)) => {}
-            Ok(Err(e)) => tracing::warn!("Ping task error: {}", e),
-            Err(e) => tracing::warn!("Ping task panicked: {}", e),
         }
     }
 

@@ -14,45 +14,54 @@
 - **Speed Test** — Measure download/upload speed, latency, and jitter
 - **Security Scan** — Identify open ports, risky services, and unknown devices
 - **Network Monitoring** — Get alerted when new devices join your network
-- **Cross-Platform** — macOS, Windows, Linux (Tauri) + iOS, Android (Flutter)
+- **Cross-Platform** — Linux, macOS, Windows and Android (Tauri v2)
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────┐
 │                   openfing monorepo                  │
-├──────────────┬──────────────────┬────────────────────┤
-│  Desktop     │  Mobile          │  Shared Core       │
-│  Tauri v2    │  Flutter 3       │  Rust Library      │
-│  React + TS  │  Dart            │  (FFI bindings)    │
-│              │                  │                    │
-│  macOS       │  iOS             │  - ARP scan        │
-│  Windows     │  Android         │  - ICMP Ping       │
-│  Linux       │                  │  - Port scan       │
-│              │                  │  - mDNS discovery  │
-│              │                  │  - Device fingerp. │
-│              │                  │  - Network quality │
-│              │                  │  - SQLite storage  │
-└──────────────┴──────────────────┴────────────────────┘
+├──────────────────────────┬──────────────────────────┤
+│  Desktop / Android UI    │  Shared Core             │
+│  Tauri v2 + React + TS   │  Rust Library            │
+│  (src/ + src-tauri/)     │  (crates/openfing-core)  │
+│                          │                          │
+│  Linux / macOS / Windows │  - ARP + ICMP discovery  │
+│  Android (Tauri mobile)  │  - Port scan + probes    │
+│                          │  - Device fingerprinting │
+│                          │  - Network diagnostics   │
+│                          │  - Background monitor    │
+│                          │  - SQLite storage        │
+│                          │  - REST API (localhost)  │
+└──────────────────────────┴──────────────────────────┘
 ```
 
-The core scanning engine is written in **Rust** for performance and safety. It's used directly by the Tauri desktop app and called via FFI from the Flutter mobile app.
+The core scanning engine is written in **Rust** for performance and safety. The desktop and
+Android apps are Tauri v2 shells; every operation is delegated to `openfing-core` through
+Tauri commands. External tools can use the optional REST API (disabled by default,
+localhost-only, port 9821).
 
 ## Project Structure
 
 ```
 openfing/
 ├── crates/
-│   ├── openfing-core/        # Rust core scanning library
-│   └── openfing-ffi/         # C-ABI FFI bindings for Flutter
-├── apps/
-│   ├── desktop/              # Tauri v2 + React desktop app
-│   │   ├── src-tauri/        # Rust backend
-│   │   └── src/              # React frontend
-│   └── mobile/               # Flutter mobile app
-│       └── lib/              # Dart code
-├── data/                     # OUI database, port mappings
-└── scripts/                  # Build scripts
+│   └── openfing-core/        # Rust core scanning library
+│       └── src/
+│           ├── scanner/      # ARP, ICMP, ports, mDNS, NetBIOS, SNMP, UPnP/SSDP, DHCP
+│           ├── fingerprint/  # OUI vendor DB + classification rules
+│           ├── network/      # speed, DNS, traceroute, health, WiFi, blocker, monitor
+│           ├── storage/      # SQLite via rusqlite
+│           ├── monitor.rs    # background monitor + automation/schedules
+│           ├── state.rs      # shared scan state + merge logic
+│           ├── settings.rs   # persistent settings
+│           └── api/          # Axum REST API
+├── src/                      # React + TypeScript frontend
+├── src-tauri/                # Tauri v2 backend (desktop + Android)
+│   └── gen/android/          # generated Android project
+├── docs/                     # Docusaurus documentation
+├── scripts/                  # Linux capability setup scripts
+└── data/                     # optional local data
 ```
 
 ## Getting Started
@@ -61,47 +70,35 @@ openfing/
 
 - **Rust** (1.75+) — [rustup.rs](https://rustup.rs)
 - **Node.js** (18+) — [nodejs.org](https://nodejs.org)
-- **Flutter** (3.16+) — [flutter.dev](https://flutter.dev)
-- **Tauri CLI** — `cargo install tauri-cli`
+- **Tauri CLI** — `cargo install tauri-cli` (or use `npx tauri`)
 
 ### Desktop (Tauri)
 
 ```bash
 # Install dependencies
-cd apps/desktop
 npm install
 
 # Run in development mode
-cargo tauri dev
+npx tauri dev
 
 # Build for production
-cargo tauri build
+npx tauri build
 ```
 
-### Mobile (Flutter)
+### Android (Tauri mobile)
+
+The Android project lives in `src-tauri/gen/android`. Install Android SDK/NDK and the
+Tauri Android init tooling (`npx tauri android init` if regenerating), then:
 
 ```bash
-# Get dependencies
-cd apps/mobile
-flutter pub get
-
-# Run on connected device
-flutter run
-
-# Build APK
-flutter build apk
-
-# Build iOS
-flutter build ios
+npx tauri android dev
+npx tauri android build
 ```
 
 ### Core Library Only
 
 ```bash
-# Build the Rust core
 cargo build -p openfing-core
-
-# Run tests
 cargo test -p openfing-core
 ```
 
@@ -121,8 +118,7 @@ cargo test -p openfing-core
 |-----------|-----------|
 | Core Engine | Rust (`pnet`, `surge-ping`, `mdns-sd`, `tokio`) |
 | Desktop UI | Tauri v2 + React + TypeScript + Vite |
-| Mobile UI | Flutter 3 + Material Design 3 |
-| FFI Bridge | C-ABI exports (desktop: native, mobile: `flutter_rust_bridge`) |
+| Mobile UI | Tauri v2 Android (same React frontend) |
 | Database | SQLite (`rusqlite`) |
 | Device DB | IEEE OUI MAC vendor database |
 

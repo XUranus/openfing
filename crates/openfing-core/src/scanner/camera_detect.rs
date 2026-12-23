@@ -89,7 +89,7 @@ pub fn detect_cameras(devices: &[Device]) -> Vec<CameraFinding> {
                 let oui_upper = oui.to_uppercase();
                 for vendor_prefix in CAMERA_VENDORS {
                     if oui_upper == vendor_prefix.to_uppercase() {
-                        reasons.push(format!("Known camera vendor OUI: {}", oui));
+                        reasons.push(format!("Known camera vendor OUI: {oui}"));
                         break;
                     }
                 }
@@ -101,7 +101,7 @@ pub fn detect_cameras(devices: &[Device]) -> Vec<CameraFinding> {
             if port.state == PortState::Open {
                 for &(cam_port, desc) in CAMERA_PORTS {
                     if port.number == cam_port {
-                        reasons.push(format!("Camera port {} open ({})", cam_port, desc));
+                        reasons.push(format!("Camera port {cam_port} open ({desc})"));
                     }
                 }
             }
@@ -113,7 +113,11 @@ pub fn detect_cameras(devices: &[Device]) -> Vec<CameraFinding> {
                 let banner_lower = banner.to_lowercase();
                 for keyword in CAMERA_BANNER_KEYWORDS {
                     if banner_lower.contains(keyword) {
-                        reasons.push(format!("Banner contains '{}': {}", keyword, truncate(banner, 80)));
+                        reasons.push(format!(
+                            "Banner contains '{}': {}",
+                            keyword,
+                            truncate(banner, 80)
+                        ));
                         break;
                     }
                 }
@@ -123,19 +127,28 @@ pub fn detect_cameras(devices: &[Device]) -> Vec<CameraFinding> {
         // Check 4: Vendor name contains camera keywords
         if let Some(ref vendor) = device.vendor {
             let vendor_lower = vendor.to_lowercase();
-            for keyword in &["hikvision", "dahua", "reolink", "amcrest", "axis", "uniview", "foscam", "wyze", "camera", "surveillance"] {
+            for keyword in &[
+                "hikvision",
+                "dahua",
+                "reolink",
+                "amcrest",
+                "axis",
+                "uniview",
+                "foscam",
+                "wyze",
+                "camera",
+                "surveillance",
+            ] {
                 if vendor_lower.contains(keyword) {
-                    reasons.push(format!("Camera vendor: {}", vendor));
+                    reasons.push(format!("Camera vendor: {vendor}"));
                     break;
                 }
             }
         }
 
         // Check 5: Device already classified as Camera
-        if device.device_type == DeviceType::Camera {
-            if reasons.is_empty() {
-                reasons.push("Device classified as camera by fingerprinting".to_string());
-            }
+        if device.device_type == DeviceType::Camera && reasons.is_empty() {
+            reasons.push("Device classified as camera by fingerprinting".to_string());
         }
 
         // Deduplicate reasons
@@ -176,7 +189,7 @@ mod tests {
 
     fn make_device(ip: &str, mac: Option<&str>, vendor: Option<&str>) -> Device {
         let mut device = Device::new(IpAddr::V4(ip.parse::<Ipv4Addr>().unwrap()));
-        device.mac = mac.map(|s| MacAddress::new(s));
+        device.mac = mac.map(MacAddress::new);
         device.vendor = vendor.map(|s| s.to_string());
         device.status = DeviceStatus::Online;
         device

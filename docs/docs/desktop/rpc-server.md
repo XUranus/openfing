@@ -8,7 +8,7 @@ import Mermaid from '@site/src/components/Mermaid';
 
 # RPC Server
 
-OpenFing exposes an HTTP RPC server on `localhost:9877` that mirrors all Tauri commands as REST endpoints. This allows external tools, scripts, and automation systems to control OpenFing without going through the Tauri IPC bridge.
+OpenFing exposes an HTTP RPC server on `localhost:9821` that mirrors all Tauri commands as REST endpoints. This allows external tools, scripts, and automation systems to control OpenFing without going through the Tauri IPC bridge.
 
 ## Why an RPC Server?
 
@@ -43,9 +43,9 @@ The RPC server is built with Axum and runs on a dedicated thread with its own to
         Core["openfing-core"]
     end
 
-    Curl -->|"HTTP :9877"| CORS
-    HA -->|"HTTP :9877"| CORS
-    CLI -->|"HTTP :9877"| CORS
+    Curl -->|"HTTP :9821"| CORS
+    HA -->|"HTTP :9821"| CORS
+    CLI -->|"HTTP :9821"| CORS
     CORS --> Router
     Router --> Handlers
     Handlers --> State
@@ -69,7 +69,7 @@ The `RpcHandle` is leaked via `Box::leak` to ensure it lives for the entire appl
 
 ### Port Configuration
 
-The default port is **9877**. You can override it with the `OPENFING_RPC_PORT` environment variable:
+The default port is **9821**. You can override it with the `OPENFING_RPC_PORT` environment variable:
 
 ```bash
 OPENFING_RPC_PORT=8080 openfing
@@ -194,7 +194,7 @@ Returns `{"status": "ok"}` if the server is running. Useful for monitoring wheth
 ### Check if OpenFing is running
 
 ```bash
-curl -s http://localhost:9877/api/health
+curl -s http://localhost:9821/api/health
 ```
 
 ```json
@@ -204,7 +204,7 @@ curl -s http://localhost:9877/api/health
 ### List network interfaces
 
 ```bash
-curl -s -X POST http://localhost:9877/api/get_interfaces \
+curl -s -X POST http://localhost:9821/api/get_interfaces \
   -H "Content-Type: application/json" | jq .
 ```
 
@@ -228,7 +228,7 @@ curl -s -X POST http://localhost:9877/api/get_interfaces \
 ### Start a network scan
 
 ```bash
-curl -s -X POST http://localhost:9877/api/scan_network \
+curl -s -X POST http://localhost:9821/api/scan_network \
   -H "Content-Type: application/json" \
   -d '{
     "interface": {
@@ -250,7 +250,7 @@ curl -s -X POST http://localhost:9877/api/scan_network \
 ### Get all devices with presence status
 
 ```bash
-curl -s -X POST http://localhost:9877/api/get_all_presence \
+curl -s -X POST http://localhost:9821/api/get_all_presence \
   -H "Content-Type: application/json" | jq '.data[] | {ip, hostname, is_online}'
 ```
 
@@ -263,7 +263,7 @@ curl -s -X POST http://localhost:9877/api/get_all_presence \
 ### Block a device
 
 ```bash
-curl -s -X POST http://localhost:9877/api/block_device \
+curl -s -X POST http://localhost:9821/api/block_device \
   -H "Content-Type: application/json" \
   -d '{"ip": "192.168.1.88", "mac": "11:22:33:44:55:66"}'
 ```
@@ -275,7 +275,7 @@ curl -s -X POST http://localhost:9877/api/block_device \
 ### Run a health check
 
 ```bash
-curl -s -X POST http://localhost:9877/api/network_health_check \
+curl -s -X POST http://localhost:9821/api/network_health_check \
   -H "Content-Type: application/json" | jq '.data'
 ```
 
@@ -296,7 +296,7 @@ curl -s -X POST http://localhost:9877/api/network_health_check \
 ### Get settings
 
 ```bash
-curl -s -X POST http://localhost:9877/api/get_settings \
+curl -s -X POST http://localhost:9821/api/get_settings \
   -H "Content-Type: application/json" | jq '.data.theme'
 ```
 
@@ -322,7 +322,7 @@ CorsLayer::new()
 
 ### Localhost Binding
 
-The server binds to `127.0.0.1:9877` (not `0.0.0.0`), so it is only accessible from the local machine. Remote access is not possible without a reverse proxy.
+The server binds to `127.0.0.1:9821` (not `0.0.0.0`), so it is only accessible from the local machine. Remote access is not possible without a reverse proxy.
 
 ### No Authentication
 
@@ -341,7 +341,7 @@ If you expose the port externally via a reverse proxy, you should add your own a
 #!/bin/bash
 # Poll for new devices every 5 minutes
 while true; do
-  events=$(curl -s -X POST http://localhost:9877/api/get_monitor_events \
+  events=$(curl -s -X POST http://localhost:9821/api/get_monitor_events \
     -H "Content-Type: application/json")
 
   new_devices=$(echo "$events" | jq '[.data[] | select(.type == "NewDevice")]')
@@ -362,7 +362,7 @@ done
 import requests
 import json
 
-API = "http://localhost:9877/api"
+API = "http://localhost:9821/api"
 
 # Get the full network report
 report = requests.post(f"{API}/get_network_report").json()["data"]
@@ -378,7 +378,7 @@ print(f"Report saved. {report['device_summary']['total']} devices found.")
 ```python
 import requests
 
-API = "http://localhost:9877/api"
+API = "http://localhost:9821/api"
 
 # Block a device on weekdays from 10 PM to 6 AM
 requests.post(f"{API}/add_schedule_rule", json={
@@ -392,7 +392,7 @@ requests.post(f"{API}/add_schedule_rule", json={
 ### Node.js: Health check integration
 
 ```javascript
-const response = await fetch("http://localhost:9877/api/network_health_check", {
+const response = await fetch("http://localhost:9821/api/network_health_check", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
 });

@@ -58,8 +58,8 @@ describe('Devices', () => {
       expect(screen.getByText('AA:BB:CC:DD:EE:FF')).toBeTruthy();
       // Vendor shown in meta
       expect(screen.getByText('Apple Inc.')).toBeTruthy();
-      // Status
-      expect(screen.getByText('online')).toBeTruthy();
+      // Status (rendered as a status dot with a title attribute)
+      expect(screen.getByTitle('online')).toBeTruthy();
     });
   });
 

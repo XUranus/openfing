@@ -35,7 +35,7 @@ pub struct Device {
 }
 ```
 
-**TypeScript** (`apps/desktop/src/types.ts`):
+**TypeScript** (`src/types.ts`):
 
 ```typescript
 interface Device {

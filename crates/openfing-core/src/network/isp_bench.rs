@@ -20,7 +20,7 @@ pub struct IspRating {
     pub upload_rating: IspGrade,
     pub ping_rating: IspGrade,
     pub overall_grade: IspGrade,
-    pub download_vs_baseline: f64,  // percentage vs baseline
+    pub download_vs_baseline: f64, // percentage vs baseline
     pub upload_vs_baseline: f64,
     pub ping_vs_baseline: f64,
     pub baseline_region: String,
@@ -29,11 +29,11 @@ pub struct IspRating {
 /// ISP performance grade
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum IspGrade {
-    Excellent,  // >150% of baseline
-    Good,       // 100-150% of baseline
-    Average,    // 70-100% of baseline
-    Below,      // 40-70% of baseline
-    Poor,       // <40% of baseline
+    Excellent, // >150% of baseline
+    Good,      // 100-150% of baseline
+    Average,   // 70-100% of baseline
+    Below,     // 40-70% of baseline
+    Poor,      // <40% of baseline
 }
 
 /// Regional baseline speeds (download_mbps, upload_mbps, ping_ms)
@@ -95,8 +95,16 @@ const GLOBAL_BASELINE: RegionalBaseline = RegionalBaseline {
 pub fn rate_isp(result: &IspBenchResult) -> IspRating {
     let baseline = find_baseline(result.isp_name.as_deref());
 
-    let dl_pct = if baseline.download_mbps > 0.0 { (result.download_mbps / baseline.download_mbps) * 100.0 } else { 100.0 };
-    let ul_pct = if baseline.upload_mbps > 0.0 { (result.upload_mbps / baseline.upload_mbps) * 100.0 } else { 100.0 };
+    let dl_pct = if baseline.download_mbps > 0.0 {
+        (result.download_mbps / baseline.download_mbps) * 100.0
+    } else {
+        100.0
+    };
+    let ul_pct = if baseline.upload_mbps > 0.0 {
+        (result.upload_mbps / baseline.upload_mbps) * 100.0
+    } else {
+        100.0
+    };
     // For ping, lower is better, so invert the comparison
     let ping_pct = if result.ping_ms > 0.0 {
         (baseline.ping_ms / result.ping_ms) * 100.0
@@ -125,11 +133,17 @@ pub fn rate_isp(result: &IspBenchResult) -> IspRating {
 }
 
 fn grade_from_pct(pct: f64) -> IspGrade {
-    if pct >= 150.0 { IspGrade::Excellent }
-    else if pct >= 100.0 { IspGrade::Good }
-    else if pct >= 70.0 { IspGrade::Average }
-    else if pct >= 40.0 { IspGrade::Below }
-    else { IspGrade::Poor }
+    if pct >= 150.0 {
+        IspGrade::Excellent
+    } else if pct >= 100.0 {
+        IspGrade::Good
+    } else if pct >= 70.0 {
+        IspGrade::Average
+    } else if pct >= 40.0 {
+        IspGrade::Below
+    } else {
+        IspGrade::Poor
+    }
 }
 
 fn find_baseline(isp_name: Option<&str>) -> RegionalBaseline {
@@ -198,8 +212,8 @@ const ISP_SOURCES: &[IspSource] = &[
         parse: |text| {
             if let Ok(info) = serde_json::from_str::<IpInfoResponse>(text) {
                 let isp = info.org.map(|o| {
-                    o.splitn(2, ' ')
-                        .nth(1)
+                    o.split_once(' ')
+                        .map(|x| x.1)
                         .unwrap_or(&o)
                         .trim()
                         .to_string()

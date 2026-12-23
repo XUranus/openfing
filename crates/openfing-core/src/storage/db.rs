@@ -17,6 +17,7 @@ impl Database {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
         let db = Self { conn };
+        db.configure()?;
         db.init_tables()?;
         info!("Database opened at {}", path.display());
         Ok(db)
@@ -26,8 +27,19 @@ impl Database {
     pub fn open_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         let db = Self { conn };
+        db.configure()?;
         db.init_tables()?;
         Ok(db)
+    }
+
+    /// Apply connection pragmas (foreign keys, WAL and busy timeout).
+    fn configure(&self) -> Result<()> {
+        self.conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;",
+        )?;
+        Ok(())
     }
 
     /// Initialize database tables
@@ -154,6 +166,13 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_schedule_ip ON schedule_rules(device_ip);
             CREATE INDEX IF NOT EXISTS idx_isp_timestamp ON isp_records(timestamp);
 
+            CREATE TABLE IF NOT EXISTS daily_usage (
+                device_ip TEXT NOT NULL,
+                day TEXT NOT NULL,
+                seconds INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (device_ip, day)
+            );
+
             CREATE TABLE IF NOT EXISTS bandwidth_samples (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 device_ip TEXT NOT NULL,
@@ -167,12 +186,19 @@ impl Database {
 
         // Migration: add probe columns for existing databases that predate them
         let migration_cols = [
-            "netbios_name", "snmp_sys_descr", "upnp_friendly_name",
-            "upnp_model_name", "upnp_device_type", "http_server",
-            "http_title", "device_model", "custom_name", "notes",
+            "netbios_name",
+            "snmp_sys_descr",
+            "upnp_friendly_name",
+            "upnp_model_name",
+            "upnp_device_type",
+            "http_server",
+            "http_title",
+            "device_model",
+            "custom_name",
+            "notes",
         ];
         for col in migration_cols {
-            let sql = format!("ALTER TABLE devices ADD COLUMN {} TEXT", col);
+            let sql = format!("ALTER TABLE devices ADD COLUMN {col} TEXT");
             // Ignore "duplicate column" errors — the column already exists
             let _ = self.conn.execute(&sql, []);
         }
@@ -248,7 +274,36 @@ impl Database {
             |row| row.get(0),
         )?;
 
-        // Upsert ports
+        // Upsert ports and remove stale rows that are no longer reported.
+        let keep: std::collections::HashSet<(u16, &'static str)> = device
+            .open_ports
+            .iter()
+            .map(|p| (p.number, protocol_str(&p.protocol)))
+            .collect();
+
+        let existing_ports: Vec<(u16, String)> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT number, protocol FROM ports WHERE device_id = ?1")?;
+            let rows = stmt.query_map(params![device_id], |row| {
+                Ok((row.get::<_, u16>(0)?, row.get::<_, String>(1)?))
+            })?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        for (number, protocol) in existing_ports {
+            let keep_proto = match protocol.as_str() {
+                "TCP" => "TCP",
+                "UDP" => "UDP",
+                _ => "TCP",
+            };
+            if !keep.contains(&(number, keep_proto)) {
+                self.conn.execute(
+                    "DELETE FROM ports WHERE device_id = ?1 AND number = ?2 AND protocol = ?3",
+                    params![device_id, number, protocol],
+                )?;
+            }
+        }
+
         for port in &device.open_ports {
             self.conn.execute(
                 "
@@ -284,7 +339,12 @@ impl Database {
     }
 
     /// Update user-editable fields (custom name and notes) for a device.
-    pub fn update_device_custom_fields(&self, ip: &str, custom_name: Option<&str>, notes: Option<&str>) -> Result<()> {
+    pub fn update_device_custom_fields(
+        &self,
+        ip: &str,
+        custom_name: Option<&str>,
+        notes: Option<&str>,
+    ) -> Result<()> {
         self.conn.execute(
             "UPDATE devices SET custom_name = ?1, notes = ?2 WHERE ip = ?3",
             params![custom_name, notes, ip],
@@ -316,7 +376,9 @@ impl Database {
             Ok((
                 device_id,
                 Device {
-                    ip: ip_str.parse().unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+                    ip: ip_str
+                        .parse()
+                        .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
                     mac: mac_str.map(|s| MacAddress::new(&s)),
                     hostname: row.get(3)?,
                     vendor: row.get(4)?,
@@ -347,9 +409,9 @@ impl Database {
         let mut pairs: Vec<(i64, Device)> = rows.collect::<Result<Vec<_>, _>>()?;
 
         // Load all ports in one query
-        let mut port_stmt = self.conn.prepare(
-            "SELECT device_id, number, protocol, state, service, banner FROM ports",
-        )?;
+        let mut port_stmt = self
+            .conn
+            .prepare("SELECT device_id, number, protocol, state, service, banner FROM ports")?;
 
         let port_rows = port_stmt.query_map([], |row| {
             let device_id: i64 = row.get(0)?;
@@ -368,14 +430,15 @@ impl Database {
         })?;
 
         let ports: Vec<(i64, Port)> = port_rows.collect::<Result<Vec<_>, _>>()?;
+        let mut ports_by_device: std::collections::HashMap<i64, Vec<Port>> =
+            std::collections::HashMap::new();
+        for (device_id, port) in ports {
+            ports_by_device.entry(device_id).or_default().push(port);
+        }
 
-        // Group ports by device_id and assign to devices
+        // Assign grouped ports to devices
         for (device_id, device) in &mut pairs {
-            let device_ports: Vec<Port> = ports
-                .iter()
-                .filter(|(pid, _)| pid == device_id)
-                .map(|(_, p)| p.clone())
-                .collect();
+            let device_ports = ports_by_device.remove(device_id).unwrap_or_default();
             device.services = port::identify_services(&device_ports);
             device.open_ports = device_ports;
         }
@@ -400,21 +463,28 @@ impl Database {
             "SELECT id, timestamp, device_count, duration_ms FROM scan_history ORDER BY id DESC LIMIT ?1"
         )?;
 
-        let entries = stmt.query_map(params![limit as i64], |row| {
-            Ok(ScanHistoryEntry {
-                id: row.get(0)?,
-                timestamp: row.get(1)?,
-                device_count: row.get::<_, i64>(2)? as usize,
-                duration_ms: row.get::<_, i64>(3)? as u64,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok(ScanHistoryEntry {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    device_count: row.get::<_, i64>(2)? as usize,
+                    duration_ms: row.get::<_, i64>(3)? as u64,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(entries)
     }
 
     // ── Events (Timeline) ─────────────────────────────────
 
-    pub fn record_event(&self, event_type: &str, ip: Option<&str>, detail: Option<&str>) -> Result<()> {
+    pub fn record_event(
+        &self,
+        event_type: &str,
+        ip: Option<&str>,
+        detail: Option<&str>,
+    ) -> Result<()> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO events (timestamp, event_type, ip, detail) VALUES (?1, ?2, ?3, ?4)",
@@ -427,15 +497,17 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, timestamp, event_type, ip, detail FROM events ORDER BY id DESC LIMIT ?1 OFFSET ?2"
         )?;
-        let entries = stmt.query_map(params![limit as i64, offset as i64], |row| {
-            Ok(TimelineEvent {
-                id: row.get(0)?,
-                timestamp: row.get(1)?,
-                event_type: row.get(2)?,
-                ip: row.get(3)?,
-                detail: row.get(4)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![limit as i64, offset as i64], |row| {
+                Ok(TimelineEvent {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    event_type: row.get(2)?,
+                    ip: row.get(3)?,
+                    detail: row.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
@@ -443,15 +515,17 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, timestamp, event_type, ip, detail FROM events WHERE timestamp > ?1 ORDER BY id DESC"
         )?;
-        let entries = stmt.query_map(params![timestamp], |row| {
-            Ok(TimelineEvent {
-                id: row.get(0)?,
-                timestamp: row.get(1)?,
-                event_type: row.get(2)?,
-                ip: row.get(3)?,
-                detail: row.get(4)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![timestamp], |row| {
+                Ok(TimelineEvent {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    event_type: row.get(2)?,
+                    ip: row.get(3)?,
+                    detail: row.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
@@ -460,9 +534,11 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT timestamp, event_type FROM events WHERE event_type IN ('internet_down', 'internet_up') ORDER BY id DESC LIMIT ?1"
         )?;
-        let rows: Vec<(u64, String)> = stmt.query_map(params![limit as i64 * 2], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let rows: Vec<(u64, String)> = stmt
+            .query_map(params![limit as i64 * 2], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
 
         let mut outages = Vec::new();
         let mut pending_down: Option<u64> = None;
@@ -510,7 +586,14 @@ impl Database {
 
     // ── Speed Test History ─────────────────────────────────
 
-    pub fn record_speed_test(&self, download_mbps: f64, upload_mbps: f64, ping_ms: f64, jitter_ms: f64, server: &str) -> Result<()> {
+    pub fn record_speed_test(
+        &self,
+        download_mbps: f64,
+        upload_mbps: f64,
+        ping_ms: f64,
+        jitter_ms: f64,
+        server: &str,
+    ) -> Result<()> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -523,25 +606,27 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server FROM speed_tests ORDER BY id DESC LIMIT ?1"
         )?;
-        let entries = stmt.query_map(params![limit as i64], |row| {
-            Ok(SpeedTestEntry {
-                id: row.get(0)?,
-                timestamp: row.get(1)?,
-                download_mbps: row.get(2)?,
-                upload_mbps: row.get(3)?,
-                ping_ms: row.get(4)?,
-                jitter_ms: row.get(5)?,
-                server: row.get(6)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok(SpeedTestEntry {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    download_mbps: row.get(2)?,
+                    upload_mbps: row.get(3)?,
+                    ping_ms: row.get(4)?,
+                    jitter_ms: row.get(5)?,
+                    server: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
     /// Get the timestamp of the most recent speed test, if any
     pub fn get_last_speed_test_timestamp(&self) -> Result<Option<u64>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT timestamp FROM speed_tests ORDER BY id DESC LIMIT 1"
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT timestamp FROM speed_tests ORDER BY id DESC LIMIT 1")?;
         let mut rows = stmt.query_map([], |row| row.get::<_, u64>(0))?;
         match rows.next() {
             Some(Ok(ts)) => Ok(Some(ts)),
@@ -551,7 +636,13 @@ impl Database {
 
     // ── Presence Tracking ──────────────────────────────────
 
-    pub fn record_presence(&self, device_ip: &str, mac: Option<&str>, hostname: Option<&str>, event_type: &str) -> Result<()> {
+    pub fn record_presence(
+        &self,
+        device_ip: &str,
+        mac: Option<&str>,
+        hostname: Option<&str>,
+        event_type: &str,
+    ) -> Result<()> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO presence_events (device_ip, mac, hostname, event_type, timestamp) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -560,20 +651,26 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_presence_history(&self, device_ip: &str, limit: usize) -> Result<Vec<PresenceEvent>> {
+    pub fn get_presence_history(
+        &self,
+        device_ip: &str,
+        limit: usize,
+    ) -> Result<Vec<PresenceEvent>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events WHERE device_ip = ?1 ORDER BY id DESC LIMIT ?2"
         )?;
-        let entries = stmt.query_map(params![device_ip, limit as i64], |row| {
-            Ok(PresenceEvent {
-                id: row.get(0)?,
-                device_ip: row.get(1)?,
-                mac: row.get(2)?,
-                hostname: row.get(3)?,
-                event_type: row.get(4)?,
-                timestamp: row.get(5)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![device_ip, limit as i64], |row| {
+                Ok(PresenceEvent {
+                    id: row.get(0)?,
+                    device_ip: row.get(1)?,
+                    mac: row.get(2)?,
+                    hostname: row.get(3)?,
+                    event_type: row.get(4)?,
+                    timestamp: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
@@ -597,12 +694,16 @@ impl Database {
         }
     }
 
-    /// Get all presence events across all devices (for flapping detection)
-    pub fn get_all_presence_events(&self, limit: usize) -> Result<Vec<PresenceEvent>> {
+    /// Get the most recent presence event for every device (single query).
+    pub fn get_latest_presence_by_device(
+        &self,
+    ) -> Result<std::collections::HashMap<String, PresenceEvent>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events ORDER BY id DESC LIMIT ?1"
+            "SELECT id, device_ip, mac, hostname, event_type, timestamp \
+             FROM presence_events p \
+             WHERE id = (SELECT MAX(id) FROM presence_events q WHERE q.device_ip = p.device_ip)",
         )?;
-        let entries = stmt.query_map(params![limit as i64], |row| {
+        let rows = stmt.query_map([], |row| {
             Ok(PresenceEvent {
                 id: row.get(0)?,
                 device_ip: row.get(1)?,
@@ -611,7 +712,32 @@ impl Database {
                 event_type: row.get(4)?,
                 timestamp: row.get(5)?,
             })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        })?;
+        let mut map = std::collections::HashMap::new();
+        for event in rows {
+            let event = event?;
+            map.insert(event.device_ip.clone(), event);
+        }
+        Ok(map)
+    }
+
+    /// Get all presence events across all devices (for flapping detection)
+    pub fn get_all_presence_events(&self, limit: usize) -> Result<Vec<PresenceEvent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, mac, hostname, event_type, timestamp FROM presence_events ORDER BY id DESC LIMIT ?1"
+        )?;
+        let entries = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok(PresenceEvent {
+                    id: row.get(0)?,
+                    device_ip: row.get(1)?,
+                    mac: row.get(2)?,
+                    hostname: row.get(3)?,
+                    event_type: row.get(4)?,
+                    timestamp: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
@@ -627,28 +753,37 @@ impl Database {
     }
 
     pub fn unblock_device(&self, ip: &str) -> Result<()> {
-        self.conn.execute("DELETE FROM blocked_devices WHERE ip = ?1", params![ip])?;
+        self.conn
+            .execute("DELETE FROM blocked_devices WHERE ip = ?1", params![ip])?;
         Ok(())
     }
 
     pub fn get_blocked_devices(&self) -> Result<Vec<BlockedDevice>> {
         let mut stmt = self.conn.prepare(
-            "SELECT ip, mac, blocked_at, reason FROM blocked_devices ORDER BY blocked_at DESC"
+            "SELECT ip, mac, blocked_at, reason FROM blocked_devices ORDER BY blocked_at DESC",
         )?;
-        let entries = stmt.query_map([], |row| {
-            Ok(BlockedDevice {
-                ip: row.get(0)?,
-                mac: row.get(1)?,
-                blocked_at: row.get(2)?,
-                reason: row.get(3)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map([], |row| {
+                Ok(BlockedDevice {
+                    ip: row.get(0)?,
+                    mac: row.get(1)?,
+                    blocked_at: row.get(2)?,
+                    reason: row.get(3)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
     // ── Schedule Rules (Parental Controls) ────────────────
 
-    pub fn add_schedule_rule(&self, device_ip: &str, start_hour: i32, end_hour: i32, days: &str) -> Result<i64> {
+    pub fn add_schedule_rule(
+        &self,
+        device_ip: &str,
+        start_hour: i32,
+        end_hour: i32,
+        days: &str,
+    ) -> Result<i64> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO schedule_rules (device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at) VALUES (?1, ?2, ?3, ?4, 1, ?5)",
@@ -658,7 +793,8 @@ impl Database {
     }
 
     pub fn remove_schedule_rule(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM schedule_rules WHERE id = ?1", params![id])?;
+        self.conn
+            .execute("DELETE FROM schedule_rules WHERE id = ?1", params![id])?;
         Ok(())
     }
 
@@ -666,55 +802,76 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at FROM schedule_rules ORDER BY created_at DESC"
         )?;
-        let entries = stmt.query_map([], |row| {
-            Ok(ScheduleRule {
-                id: row.get(0)?,
-                device_ip: row.get(1)?,
-                block_start_hour: row.get(2)?,
-                block_end_hour: row.get(3)?,
-                days_of_week: row.get(4)?,
-                enabled: row.get::<_, i32>(5)? != 0,
-                created_at: row.get(6)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map([], |row| {
+                Ok(ScheduleRule {
+                    id: row.get(0)?,
+                    device_ip: row.get(1)?,
+                    block_start_hour: row.get(2)?,
+                    block_end_hour: row.get(3)?,
+                    days_of_week: row.get(4)?,
+                    enabled: row.get::<_, i32>(5)? != 0,
+                    created_at: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
-    pub fn get_active_schedule_rules(&self, hour: i32, day_of_week: &str) -> Result<Vec<ScheduleRule>> {
+    pub fn get_active_schedule_rules(
+        &self,
+        hour: i32,
+        day_of_week: &str,
+    ) -> Result<Vec<ScheduleRule>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at \
              FROM schedule_rules WHERE enabled = 1"
         )?;
-        let entries: Vec<ScheduleRule> = stmt.query_map([], |row| {
-            Ok(ScheduleRule {
-                id: row.get(0)?,
-                device_ip: row.get(1)?,
-                block_start_hour: row.get(2)?,
-                block_end_hour: row.get(3)?,
-                days_of_week: row.get(4)?,
-                enabled: row.get::<_, i32>(5)? != 0,
-                created_at: row.get(6)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries: Vec<ScheduleRule> = stmt
+            .query_map([], |row| {
+                Ok(ScheduleRule {
+                    id: row.get(0)?,
+                    device_ip: row.get(1)?,
+                    block_start_hour: row.get(2)?,
+                    block_end_hour: row.get(3)?,
+                    days_of_week: row.get(4)?,
+                    enabled: row.get::<_, i32>(5)? != 0,
+                    created_at: row.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
 
         // Filter by current hour and day
-        let active = entries.into_iter().filter(|r| {
-            if !r.days_of_week.contains(day_of_week) {
-                return false;
-            }
-            if r.block_start_hour <= r.block_end_hour {
-                hour >= r.block_start_hour && hour < r.block_end_hour
-            } else {
-                // Overnight rule (e.g. 22:00 - 06:00)
-                hour >= r.block_start_hour || hour < r.block_end_hour
-            }
-        }).collect();
+        let active = entries
+            .into_iter()
+            .filter(|r| {
+                if !r.days_of_week.contains(day_of_week) {
+                    return false;
+                }
+                if r.block_start_hour <= r.block_end_hour {
+                    hour >= r.block_start_hour && hour < r.block_end_hour
+                } else {
+                    // Overnight rule (e.g. 22:00 - 06:00)
+                    hour >= r.block_start_hour || hour < r.block_end_hour
+                }
+            })
+            .collect();
         Ok(active)
     }
 
     // ── ISP Records ───────────────────────────────────────
 
-    pub fn record_isp_benchmark(&self, download: f64, upload: f64, ping: f64, jitter: f64, public_ip: Option<&str>, isp: Option<&str>, server: &str) -> Result<()> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_isp_benchmark(
+        &self,
+        download: f64,
+        upload: f64,
+        ping: f64,
+        jitter: f64,
+        public_ip: Option<&str>,
+        isp: Option<&str>,
+        server: &str,
+    ) -> Result<()> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO isp_records (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, public_ip, isp_name, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -727,19 +884,21 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, public_ip, isp_name, server FROM isp_records ORDER BY id DESC LIMIT ?1"
         )?;
-        let entries = stmt.query_map(params![limit as i64], |row| {
-            Ok(IspRecord {
-                id: row.get(0)?,
-                timestamp: row.get(1)?,
-                download_mbps: row.get(2)?,
-                upload_mbps: row.get(3)?,
-                ping_ms: row.get(4)?,
-                jitter_ms: row.get(5)?,
-                public_ip: row.get(6)?,
-                isp_name: row.get(7)?,
-                server: row.get(8)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![limit as i64], |row| {
+                Ok(IspRecord {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    download_mbps: row.get(2)?,
+                    upload_mbps: row.get(3)?,
+                    ping_ms: row.get(4)?,
+                    jitter_ms: row.get(5)?,
+                    public_ip: row.get(6)?,
+                    isp_name: row.get(7)?,
+                    server: row.get(8)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
     }
 
@@ -754,25 +913,66 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_bandwidth_history(&self, device_ip: &str, limit: usize) -> Result<Vec<BandwidthHistoryEntry>> {
+    pub fn get_bandwidth_history(
+        &self,
+        device_ip: &str,
+        limit: usize,
+    ) -> Result<Vec<BandwidthHistoryEntry>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, device_ip, timestamp, rx_bytes_per_sec, tx_bytes_per_sec FROM bandwidth_samples WHERE device_ip = ?1 ORDER BY id DESC LIMIT ?2"
         )?;
-        let entries = stmt.query_map(params![device_ip, limit as i64], |row| {
-            Ok(BandwidthHistoryEntry {
-                id: row.get(0)?,
-                device_ip: row.get(1)?,
-                timestamp: row.get(2)?,
-                rx_bytes_per_sec: row.get(3)?,
-                tx_bytes_per_sec: row.get(4)?,
-            })
-        })?.collect::<Result<Vec<_>, _>>()?;
+        let entries = stmt
+            .query_map(params![device_ip, limit as i64], |row| {
+                Ok(BandwidthHistoryEntry {
+                    id: row.get(0)?,
+                    device_ip: row.get(1)?,
+                    timestamp: row.get(2)?,
+                    rx_bytes_per_sec: row.get(3)?,
+                    tx_bytes_per_sec: row.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
+    }
+
+    // ── Daily Usage (parental time limits) ──────────────────
+
+    pub fn add_daily_usage(&self, device_ip: &str, day: &str, seconds: u64) -> Result<()> {
+        if seconds == 0 {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO daily_usage (device_ip, day, seconds) VALUES (?1, ?2, ?3)
+             ON CONFLICT(device_ip, day) DO UPDATE SET seconds = seconds + excluded.seconds",
+            params![device_ip, day, seconds as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_daily_usage_map(&self, day: &str) -> Result<std::collections::HashMap<String, u64>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT device_ip, seconds FROM daily_usage WHERE day = ?1")?;
+        let rows = stmt.query_map(params![day], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
+        })?;
+        let mut map = std::collections::HashMap::new();
+        for row in rows {
+            let (ip, secs) = row?;
+            map.insert(ip, secs);
+        }
+        Ok(map)
     }
 
     // ── Automation Rules ────────────────────────────────────
 
-    pub fn add_automation_rule(&self, name: &str, trigger_json: &str, condition_json: &str, action_json: &str) -> Result<i64> {
+    pub fn add_automation_rule(
+        &self,
+        name: &str,
+        trigger_json: &str,
+        condition_json: &str,
+        action_json: &str,
+    ) -> Result<i64> {
         let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO automation_rules (name, enabled, trigger_json, condition_json, action_json, created_at) VALUES (?1, 1, ?2, ?3, ?4, ?5)",
@@ -781,7 +981,14 @@ impl Database {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn update_automation_rule(&self, id: i64, name: &str, trigger_json: &str, condition_json: &str, action_json: &str) -> Result<()> {
+    pub fn update_automation_rule(
+        &self,
+        id: i64,
+        name: &str,
+        trigger_json: &str,
+        condition_json: &str,
+        action_json: &str,
+    ) -> Result<()> {
         self.conn.execute(
             "UPDATE automation_rules SET name = ?1, trigger_json = ?2, condition_json = ?3, action_json = ?4 WHERE id = ?5",
             params![name, trigger_json, condition_json, action_json, id],
@@ -790,12 +997,16 @@ impl Database {
     }
 
     pub fn toggle_automation_rule(&self, id: i64, enabled: bool) -> Result<()> {
-        self.conn.execute("UPDATE automation_rules SET enabled = ?1 WHERE id = ?2", params![enabled as i32, id])?;
+        self.conn.execute(
+            "UPDATE automation_rules SET enabled = ?1 WHERE id = ?2",
+            params![enabled as i32, id],
+        )?;
         Ok(())
     }
 
     pub fn remove_automation_rule(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM automation_rules WHERE id = ?1", params![id])?;
+        self.conn
+            .execute("DELETE FROM automation_rules WHERE id = ?1", params![id])?;
         Ok(())
     }
 

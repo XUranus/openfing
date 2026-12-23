@@ -284,12 +284,12 @@ Changing the database path requires restarting the app. The old database is not 
 
 ## RPC Server
 
-OpenFing runs a local HTTP API server on `127.0.0.1:9877` (configurable via the `OPENFING_RPC_PORT` environment variable). This server exposes the same functionality as the Tauri commands, making it accessible to external tools, scripts, or the mobile app.
+OpenFing runs a local HTTP API server on `127.0.0.1:9821` (configurable via the `OPENFING_RPC_PORT` environment variable). This server exposes the same functionality as the Tauri commands, making it accessible to external tools, scripts, or the mobile app.
 
 ### Checking the Server
 
 ```bash
-curl http://localhost:9877/api/health
+curl http://localhost:9821/api/health
 # {"status": "ok"}
 ```
 
@@ -308,7 +308,7 @@ All endpoints (except health check) use POST with JSON bodies and return a stand
 ### Example: Trigger a Scan
 
 ```bash
-curl -X POST http://localhost:9877/api/scan_network \
+curl -X POST http://localhost:9821/api/scan_network \
   -H "Content-Type: application/json" \
   -d '{}'
 ```
@@ -316,7 +316,7 @@ curl -X POST http://localhost:9877/api/scan_network \
 ### Example: Get All Devices
 
 ```bash
-curl -X POST http://localhost:9877/api/get_all_devices \
+curl -X POST http://localhost:9821/api/get_all_devices \
   -H "Content-Type: application/json" \
   -d '{}'
 ```
@@ -324,7 +324,7 @@ curl -X POST http://localhost:9877/api/get_all_devices \
 ### Example: Get Settings
 
 ```bash
-curl -X POST http://localhost:9877/api/get_settings \
+curl -X POST http://localhost:9821/api/get_settings \
   -H "Content-Type: application/json" \
   -d '{}'
 ```

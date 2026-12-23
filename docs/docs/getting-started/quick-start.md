@@ -17,7 +17,7 @@ This guide walks you through launching OpenFing, running your first network scan
 After completing the [Installation](./installation.md) guide, start the app:
 
 ```bash
-cd apps/desktop
+# run from repository root
 npm run dev
 ```
 

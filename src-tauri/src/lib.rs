@@ -1,19 +1,21 @@
 pub mod commands;
 
 use commands::scan::AppState;
+use openfing_core::settings;
 use openfing_core::state::ScannerState;
 use tauri::{Emitter, Manager};
-use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::reload;
 use tracing_subscriber::registry::Registry;
+use tracing_subscriber::reload;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::EnvFilter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let fmt_layer = tracing_subscriber::fmt::layer().with_target(false);
-    let (filter_layer, reload_handle): (_, reload::Handle<EnvFilter, Registry>) = reload::Layer::new(filter);
+    let (filter_layer, reload_handle): (_, reload::Handle<EnvFilter, Registry>) =
+        reload::Layer::new(filter);
     commands::settings::set_reload_handle(reload_handle);
 
     tracing_subscriber::registry()
@@ -84,33 +86,43 @@ pub fn run() {
                 .unwrap_or_else(|_| std::path::PathBuf::from("."));
             let _ = std::fs::create_dir_all(&config_dir);
 
-            let db_path = config_dir.join("openfing.db").to_string_lossy().to_string();
-            let scanner = ScannerState::new(&db_path);
-
-            {
-                let settings_dir = config_dir.clone();
-                let scanner_clone = scanner.clone();
-                let api_settings = openfing_core::settings::load_settings(&settings_dir);
-                if api_settings.api_enabled {
-                    let api_config = openfing_core::api::ApiConfig {
-                        port: api_settings.api_port,
-                        api_key: if api_settings.api_key.is_empty() {
-                            None
-                        } else {
-                            Some(api_settings.api_key)
-                        },
-                    };
-                    tokio::spawn(async move {
-                        if let Err(e) =
-                            openfing_core::api::start_api_server(scanner_clone, api_config).await
-                        {
-                            tracing::warn!("API server error: {}", e);
-                        }
-                    });
-                }
+            let app_settings = settings::load_settings(&config_dir);
+            if std::env::var_os("RUST_LOG").is_none() {
+                let _ = commands::settings::apply_log_level(&app_settings.log_level);
             }
 
-            app.manage(AppState { scanner });
+            // Resolve DB path from settings (relative paths live under config_dir).
+            let db_path_buf = if app_settings.db_path.trim().is_empty() {
+                config_dir.join("openfing.db")
+            } else {
+                let configured = std::path::PathBuf::from(&app_settings.db_path);
+                if configured.is_absolute() {
+                    configured
+                } else {
+                    config_dir.join(configured)
+                }
+            };
+            if let Some(parent) = db_path_buf.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let db_path = db_path_buf.to_string_lossy().to_string();
+
+            let scanner = ScannerState::new_with_config_dir(&db_path, &config_dir);
+
+            // Start the background monitor on Tauri's async runtime.
+            let monitor_handle =
+                tauri::async_runtime::spawn(openfing_core::monitor::run(scanner.clone()));
+
+            let app_state = AppState {
+                scanner,
+                api_task: std::sync::Mutex::new(None),
+                monitor_task: std::sync::Mutex::new(Some(monitor_handle)),
+            };
+            app.manage(app_state);
+            {
+                let state_ref = app.state::<AppState>();
+                commands::settings::sync_api_server(state_ref.inner(), &app_settings);
+            }
 
             #[cfg(desktop)]
             {
@@ -125,7 +137,9 @@ pub fn run() {
 }
 
 #[cfg(desktop)]
-fn build_system_tray(app: &tauri::App) -> Result<tauri::tray::TrayIcon, Box<dyn std::error::Error>> {
+fn build_system_tray(
+    app: &tauri::App,
+) -> Result<tauri::tray::TrayIcon, Box<dyn std::error::Error>> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder};
     use tauri::tray::TrayIconBuilder;
 

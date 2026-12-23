@@ -43,9 +43,7 @@ pub fn scan_privacy(devices: &[Device], wifi_networks: &[WifiNetwork]) -> Vec<Pr
     findings.extend(detect_suspicious_iot(devices));
     findings.extend(detect_evil_twins(wifi_networks));
 
-    findings.sort_by(|a, b| {
-        severity_order(&a.severity).cmp(&severity_order(&b.severity))
-    });
+    findings.sort_by(|a, b| severity_order(&a.severity).cmp(&severity_order(&b.severity)));
 
     findings
 }
@@ -63,14 +61,22 @@ fn detect_suspicious_cameras(devices: &[Device]) -> Vec<PrivacyFinding> {
     let mut findings = Vec::new();
 
     for device in devices {
-        let has_rtsp = device.open_ports.iter().any(|p| p.number == 554 || p.number == 8554);
+        let has_rtsp = device
+            .open_ports
+            .iter()
+            .any(|p| p.number == 554 || p.number == 8554);
         let vendor = device.vendor.as_deref().unwrap_or("").to_lowercase();
-        let is_camera_vendor = vendor.contains("hikvision") || vendor.contains("dahua")
-            || vendor.contains("axis") || vendor.contains("reolink")
-            || vendor.contains("wyze") || vendor.contains("arlo");
+        let is_camera_vendor = vendor.contains("hikvision")
+            || vendor.contains("dahua")
+            || vendor.contains("axis")
+            || vendor.contains("reolink")
+            || vendor.contains("wyze")
+            || vendor.contains("arlo");
         let hostname = device.hostname.as_deref().unwrap_or("").to_lowercase();
-        let is_camera_name = hostname.contains("camera") || hostname.contains("cam-")
-            || hostname.contains("ipcam") || hostname.contains("doorbell");
+        let is_camera_name = hostname.contains("camera")
+            || hostname.contains("cam-")
+            || hostname.contains("ipcam")
+            || hostname.contains("doorbell");
 
         if has_rtsp || is_camera_vendor || is_camera_name {
             findings.push(PrivacyFinding {
@@ -81,7 +87,11 @@ fn detect_suspicious_cameras(devices: &[Device]) -> Vec<PrivacyFinding> {
                     "{} ({}) — {}",
                     device.hostname.as_deref().unwrap_or("Unknown device"),
                     device.ip,
-                    if has_rtsp { "RTSP port open" } else { "camera vendor/name match" }
+                    if has_rtsp {
+                        "RTSP port open"
+                    } else {
+                        "camera vendor/name match"
+                    }
                 ),
                 ip: Some(device.ip.to_string()),
                 mac: device.mac.as_ref().map(|m| m.to_string()),
@@ -120,27 +130,28 @@ fn detect_suspicious_iot(devices: &[Device]) -> Vec<PrivacyFinding> {
     let mut findings = Vec::new();
 
     for device in devices {
-        let has_no_hostname = device.hostname.as_ref().map_or(true, |h| h.is_empty());
-        let has_no_vendor = device.vendor.as_ref().map_or(true, |v| v.is_empty());
+        let has_no_hostname = device.hostname.as_ref().is_none_or(|h| h.is_empty());
+        let has_no_vendor = device.vendor.as_ref().is_none_or(|v| v.is_empty());
         let is_not_local = !device.is_local;
         let is_not_gateway = !device.is_gateway;
 
         // Devices with no identifying info and open ports are suspicious
-        if has_no_hostname && has_no_vendor && is_not_local && is_not_gateway
+        if has_no_hostname
+            && has_no_vendor
+            && is_not_local
+            && is_not_gateway
             && !device.open_ports.is_empty()
         {
-            let ports: Vec<String> = device.open_ports.iter()
+            let ports: Vec<String> = device
+                .open_ports
+                .iter()
                 .map(|p| format!("{}/{}", p.number, p.protocol))
                 .collect();
             findings.push(PrivacyFinding {
                 severity: PrivacySeverity::Low,
                 category: "Unknown Device".to_string(),
                 title: "Unidentified Device with Open Ports".to_string(),
-                description: format!(
-                    "{} — ports: {}",
-                    device.ip,
-                    ports.join(", ")
-                ),
+                description: format!("{} — ports: {}", device.ip, ports.join(", ")),
                 ip: Some(device.ip.to_string()),
                 mac: device.mac.as_ref().map(|m| m.to_string()),
             });
@@ -159,7 +170,8 @@ fn detect_evil_twins(networks: &[WifiNetwork]) -> Vec<PrivacyFinding> {
 
     for net in networks {
         if !net.ssid.is_empty() {
-            ssid_bssids.entry(net.ssid.clone())
+            ssid_bssids
+                .entry(net.ssid.clone())
                 .or_default()
                 .push(net.bssid.clone());
         }
@@ -168,16 +180,14 @@ fn detect_evil_twins(networks: &[WifiNetwork]) -> Vec<PrivacyFinding> {
     for (ssid, bssids) in &ssid_bssids {
         if bssids.len() >= 2 {
             // Check if BSSIDs are from different vendors (different OUI prefixes)
-            let oui_prefixes: Vec<String> = bssids.iter()
-                .map(|b| b[..8].to_string())
-                .collect();
+            let oui_prefixes: Vec<String> = bssids.iter().map(|b| b[..8].to_string()).collect();
             let unique_ouis: std::collections::HashSet<_> = oui_prefixes.iter().collect();
 
             if unique_ouis.len() >= 2 {
                 findings.push(PrivacyFinding {
                     severity: PrivacySeverity::Medium,
                     category: "Evil Twin".to_string(),
-                    title: format!("Potential Evil Twin: \"{}\"", ssid),
+                    title: format!("Potential Evil Twin: \"{ssid}\""),
                     description: format!(
                         "{} APs with different vendors detected: {}",
                         bssids.len(),

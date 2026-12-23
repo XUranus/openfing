@@ -67,8 +67,17 @@ pub fn parse_dnsmasq_leases(content: &str) -> Vec<DhcpLease> {
             Ok(ip) => ip,
             Err(_) => continue,
         };
-        let hostname = if hostname == "*" { None } else { Some(hostname.to_string()) };
-        leases.push(DhcpLease { ip, mac, hostname, lease_expiry: expiry });
+        let hostname = if hostname == "*" {
+            None
+        } else {
+            Some(hostname.to_string())
+        };
+        leases.push(DhcpLease {
+            ip,
+            mac,
+            hostname,
+            lease_expiry: expiry,
+        });
     }
     leases
 }
@@ -177,7 +186,11 @@ pub fn discover_from_lease_files() -> Vec<DhcpLease> {
                             if name.starts_with("dhclient") && name.ends_with(".leases") {
                                 if let Ok(content) = std::fs::read_to_string(&p) {
                                     let leases = parse_dhclient_leases(&content);
-                                    debug!("Found {} dhclient leases in {}", leases.len(), p.display());
+                                    debug!(
+                                        "Found {} dhclient leases in {}",
+                                        leases.len(),
+                                        p.display()
+                                    );
                                     all_leases.extend(leases);
                                 }
                             }
@@ -202,7 +215,9 @@ pub fn discover_from_lease_files() -> Vec<DhcpLease> {
                 let ip_str = parts[0];
                 let mac_str = parts[3];
                 if mac_str != "00:00:00:00:00:00" {
-                    if let (Ok(ip), Some(mac)) = (ip_str.parse::<IpAddr>(), MacAddress::try_new(mac_str)) {
+                    if let (Ok(ip), Some(mac)) =
+                        (ip_str.parse::<IpAddr>(), MacAddress::try_new(mac_str))
+                    {
                         // Only add if not already in the list
                         if !all_leases.iter().any(|l| l.ip == ip) {
                             all_leases.push(DhcpLease {
@@ -228,14 +243,34 @@ pub fn discover_from_lease_files() -> Vec<DhcpLease> {
 
 /// Enrich an existing device list with DHCP lease information.
 /// For devices already in the list, fills in missing MAC/hostname.
-/// Returns any new devices discovered only via DHCP (not in the existing list).
-pub fn enrich_from_dhcp(devices: &mut Vec<Device>) -> Vec<Device> {
+/// Returns any new devices discovered only via DHCP within the interface subnet.
+pub fn enrich_from_dhcp(devices: &mut [Device], iface: &NetworkInterface) -> Vec<Device> {
     let leases = discover_from_lease_files();
     let mut new_devices = Vec::new();
+    let now = crate::utils::now_epoch();
+
+    let subnet = match (iface.ip, iface.netmask) {
+        (IpAddr::V4(ip), IpAddr::V4(mask)) => {
+            Some((u32::from(ip) & u32::from(mask), u32::from(mask)))
+        }
+        _ => None,
+    };
 
     for lease in &leases {
+        // Skip leases that have already expired.
+        if let Some(expiry) = lease.lease_expiry {
+            if expiry > 0 && expiry < now {
+                continue;
+            }
+        }
+        // Restrict to the scanned interface subnet when available.
+        if let (Some((net, mask)), IpAddr::V4(ip)) = (subnet, lease.ip) {
+            if u32::from(ip) & mask != net {
+                continue;
+            }
+        }
+
         if let Some(device) = devices.iter_mut().find(|d| d.ip == lease.ip) {
-            // Enrich existing device
             if device.mac.is_none() {
                 debug!("DHCP enrich {}: MAC = {}", lease.ip, lease.mac);
                 device.mac = Some(lease.mac.clone());
@@ -247,11 +282,12 @@ pub fn enrich_from_dhcp(devices: &mut Vec<Device>) -> Vec<Device> {
                 }
             }
         } else {
-            // New device found only in DHCP leases
             debug!("DHCP-only device found: {} ({})", lease.ip, lease.mac);
             let mut device = Device::new(lease.ip);
             device.mac = Some(lease.mac.clone());
             device.hostname = lease.hostname.clone();
+            device.status = DeviceStatus::Online;
+            device.is_gateway = iface.gateway == Some(lease.ip);
             new_devices.push(device);
         }
     }
@@ -303,9 +339,15 @@ mod tests {
         // Missing fields
         assert_eq!(parse_dnsmasq_leases("1719412800 aa:bb:cc\n").len(), 0);
         // Invalid MAC
-        assert_eq!(parse_dnsmasq_leases("1719412800 notamac 192.168.1.1 host *\n").len(), 0);
+        assert_eq!(
+            parse_dnsmasq_leases("1719412800 notamac 192.168.1.1 host *\n").len(),
+            0
+        );
         // Invalid IP
-        assert_eq!(parse_dnsmasq_leases("1719412800 aa:bb:cc:dd:ee:ff notanip host *\n").len(), 0);
+        assert_eq!(
+            parse_dnsmasq_leases("1719412800 aa:bb:cc:dd:ee:ff notanip host *\n").len(),
+            0
+        );
     }
 
     #[test]

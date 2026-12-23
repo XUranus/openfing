@@ -44,16 +44,15 @@ pub async fn start_api_server(scanner: ScannerState, config: ApiConfig) -> anyho
         .with_state(api_state.clone());
 
     if config.api_key.is_some() {
-        app = app.layer(middleware::from_fn_with_state(api_state.clone(), auth_middleware));
+        app = app.layer(middleware::from_fn_with_state(
+            api_state.clone(),
+            auth_middleware,
+        ));
     }
 
-    let bind_ip = if config.api_key.is_some() {
-        [0, 0, 0, 0]
-    } else {
-        tracing::warn!("API server starting WITHOUT authentication (no api_key set). Binding to localhost only.");
-        [127, 0, 0, 1]
-    };
-    let addr = SocketAddr::from((bind_ip, config.port));
+    // Bind to localhost only. Remote exposure should be an explicit opt-in
+    // with transport security rather than a side effect of setting an API key.
+    let addr = SocketAddr::from(([127, 0, 0, 1], config.port));
     info!("API server starting on {}", addr);
     let listener = TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
@@ -71,11 +70,22 @@ async fn auth_middleware(
             .get("X-API-Key")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        if provided != expected_key {
+        if !constant_time_eq(provided.as_bytes(), expected_key.as_bytes()) {
             return Err(StatusCode::UNAUTHORIZED);
         }
     }
     Ok(next.run(req).await)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 async fn health() -> Json<serde_json::Value> {
@@ -128,9 +138,7 @@ async fn get_events(
         .db
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let db = guard
-        .as_ref()
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let db = guard.as_ref().ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     let events = if let Some(since) = query.since {
         db.get_events_since(since)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -169,31 +177,10 @@ async fn trigger_scan(AxumState(state): AxumState<Arc<ApiState>>) -> Json<serde_
     tokio::spawn(async move {
         let iface = crate::platform::get_interfaces()
             .ok()
-            .and_then(|ifaces| ifaces.into_iter().find(|i| !i.is_loopback));
+            .and_then(|ifaces| ifaces.into_iter().find(|i| !i.is_loopback && i.is_up));
         if let Some(iface) = iface {
-            let config = crate::state::build_scan_config(&state_clone);
-            let scanner = crate::scanner::Scanner::with_config(iface, config);
-            if let Ok(devices) = scanner.full_scan().await {
-                let mut d = devices.clone();
-                crate::fingerprint::fingerprint_all(&mut d);
-
-                // Update in-memory results
-                {
-                    let mut last = state_clone
-                        .last_results
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    *last = d.clone();
-                }
-
-                // Persist to database
-                let db_guard = state_clone
-                    .db
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if let Some(ref db) = *db_guard {
-                    let _ = db.save_devices(&d);
-                }
+            if let Err(e) = crate::state::scan_network_inner(iface, &state_clone).await {
+                tracing::warn!("API-triggered scan failed: {}", e);
             }
         }
     });

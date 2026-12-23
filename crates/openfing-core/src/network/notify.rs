@@ -34,21 +34,11 @@ impl Default for EmailConfig {
 }
 
 /// Webhook notification configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct WebhookConfig {
     pub enabled: bool,
     pub url: String,
     pub secret: Option<String>,
-}
-
-impl Default for WebhookConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            url: String::new(),
-            secret: None,
-        }
-    }
 }
 
 /// Notification settings
@@ -72,10 +62,14 @@ pub async fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyh
 
     let message = builder.body(body.to_string())?;
 
-    let credentials = lettre::transport::smtp::authentication::Credentials::new(
-        config.smtp_username.clone(),
-        config.smtp_password.clone(),
-    );
+    let credentials = if config.smtp_username.is_empty() && config.smtp_password.is_empty() {
+        None
+    } else {
+        Some(lettre::transport::smtp::authentication::Credentials::new(
+            config.smtp_username.clone(),
+            config.smtp_password.clone(),
+        ))
+    };
 
     let smtp_server = config.smtp_server.clone();
     let smtp_port = config.smtp_port;
@@ -85,16 +79,21 @@ pub async fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyh
     // Run the blocking SMTP send on a dedicated thread via spawn_blocking
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         if use_tls {
-            let transport = lettre::transport::smtp::SmtpTransport::starttls_relay(&smtp_server)?
-                .port(smtp_port)
-                .credentials(credentials)
-                .build();
+            let mut builder = lettre::transport::smtp::SmtpTransport::starttls_relay(&smtp_server)?
+                .port(smtp_port);
+            if let Some(credentials) = credentials {
+                builder = builder.credentials(credentials);
+            }
+            let transport = builder.build();
             transport.send(&message)?;
         } else {
-            let transport = lettre::transport::smtp::SmtpTransport::builder_dangerous(&smtp_server)
-                .port(smtp_port)
-                .credentials(credentials)
-                .build();
+            let mut builder =
+                lettre::transport::smtp::SmtpTransport::builder_dangerous(&smtp_server)
+                    .port(smtp_port);
+            if let Some(credentials) = credentials {
+                builder = builder.credentials(credentials);
+            }
+            let transport = builder.build();
             transport.send(&message)?;
         }
         Ok(())
@@ -106,7 +105,11 @@ pub async fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyh
 }
 
 /// Send a webhook notification (HTTP POST with JSON body)
-pub async fn send_webhook(config: &WebhookConfig, event_type: &str, message: &str) -> anyhow::Result<()> {
+pub async fn send_webhook(
+    config: &WebhookConfig,
+    event_type: &str,
+    message: &str,
+) -> anyhow::Result<()> {
     if !config.enabled || config.url.is_empty() {
         return Ok(());
     }
@@ -122,7 +125,8 @@ pub async fn send_webhook(config: &WebhookConfig, event_type: &str, message: &st
     });
 
     let body = serde_json::to_string(&payload)?;
-    let mut req = client.post(&config.url)
+    let mut req = client
+        .post(&config.url)
         .header("Content-Type", "application/json")
         .body(body);
 
@@ -134,7 +138,7 @@ pub async fn send_webhook(config: &WebhookConfig, event_type: &str, message: &st
     if !resp.status().is_success() {
         let status = resp.status();
         warn!("Webhook returned status: {}", status);
-        return Err(anyhow::anyhow!("Webhook returned HTTP {}", status));
+        return Err(anyhow::anyhow!("Webhook returned HTTP {status}"));
     }
 
     info!("Webhook notification sent: {}", event_type);

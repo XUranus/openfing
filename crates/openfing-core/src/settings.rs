@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppSettings {
     pub theme: String,
     pub scan_timeout_ms: u64,
@@ -122,6 +123,39 @@ impl Default for AppSettings {
     }
 }
 
+impl AppSettings {
+    /// Clamp and normalize values so invalid UI/JSON input cannot break scanning.
+    pub fn sanitized(mut self) -> Self {
+        self.theme = match self.theme.as_str() {
+            "light" | "dark" | "system" => self.theme,
+            _ => "system".to_string(),
+        };
+        self.scan_timeout_ms = self.scan_timeout_ms.clamp(100, 60_000);
+        self.port_scan_concurrency = self.port_scan_concurrency.clamp(1, 2000);
+        if self.smtp_port == 0 {
+            self.smtp_port = 587;
+        }
+        if self.api_port == 0 {
+            self.api_port = 9821;
+        }
+        self.daily_time_limit_mins = self.daily_time_limit_mins.min(1440);
+        self.auto_speed_test_interval_hours = self.auto_speed_test_interval_hours.clamp(1, 168);
+        // 0 means "disabled" for auto_scan_interval_secs, otherwise at least 10s.
+        if self.auto_scan_interval_secs != 0 {
+            self.auto_scan_interval_secs = self.auto_scan_interval_secs.clamp(10, 86_400);
+        }
+        self.log_level = match self.log_level.to_lowercase().as_str() {
+            "trace" => "trace".to_string(),
+            "debug" => "debug".to_string(),
+            "info" => "info".to_string(),
+            "warn" => "warn".to_string(),
+            "error" => "error".to_string(),
+            _ => "info".to_string(),
+        };
+        self
+    }
+}
+
 /// Get the settings file path from a config directory
 pub fn settings_path(config_dir: &Path) -> PathBuf {
     config_dir.join("settings.json")
@@ -131,34 +165,105 @@ pub fn settings_path(config_dir: &Path) -> PathBuf {
 pub fn load_settings(config_dir: &Path) -> AppSettings {
     let path = settings_path(config_dir);
     if !path.exists() {
-        return AppSettings::default();
+        return AppSettings::default().sanitized();
     }
     match std::fs::read_to_string(&path) {
         Ok(content) => match serde_json::from_str(&content) {
-            Ok(settings) => settings,
+            Ok(settings) => {
+                let settings: AppSettings = settings;
+                settings.sanitized()
+            }
             Err(e) => {
-                tracing::warn!("Failed to parse settings file {}: {}. Using defaults.", path.display(), e);
-                AppSettings::default()
+                tracing::warn!(
+                    "Failed to parse settings file {}: {}. Using defaults.",
+                    path.display(),
+                    e
+                );
+                AppSettings::default().sanitized()
             }
         },
         Err(e) => {
-            tracing::warn!("Failed to read settings file {}: {}. Using defaults.", path.display(), e);
-            AppSettings::default()
+            tracing::warn!(
+                "Failed to read settings file {}: {}. Using defaults.",
+                path.display(),
+                e
+            );
+            AppSettings::default().sanitized()
         }
     }
 }
 
-/// Save settings to a config directory
+/// Save settings to a config directory atomically with owner-only permissions.
 pub fn save_settings(config_dir: &Path, settings: &AppSettings) -> Result<(), String> {
     let path = settings_path(config_dir);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create config dir: {}", e))?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create config dir: {e}"))?;
     }
-    let json = serde_json::to_string_pretty(settings)
-        .map_err(|e| format!("Failed to serialize settings: {}", e))?;
-    std::fs::write(&path, json)
-        .map_err(|e| format!("Failed to write settings: {}", e))?;
+    let settings = settings.clone().sanitized();
+    let json = serde_json::to_string_pretty(&settings)
+        .map_err(|e| format!("Failed to serialize settings: {e}"))?;
+    let tmp_path = path.with_extension("json.tmp");
+    std::fs::write(&tmp_path, json)
+        .map_err(|e| format!("Failed to write temporary settings: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp_path, &path)
+        .map_err(|e| format!("Failed to replace settings file: {e}"))?;
     tracing::info!("Settings saved to {}", path.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_clamps_invalid_values() {
+        let settings = AppSettings {
+            scan_timeout_ms: 0,
+            port_scan_concurrency: 0,
+            api_port: 0,
+            auto_scan_interval_secs: 1,
+            log_level: "LOUD".to_string(),
+            ..AppSettings::default()
+        }
+        .sanitized();
+        assert_eq!(settings.scan_timeout_ms, 100);
+        assert_eq!(settings.port_scan_concurrency, 1);
+        assert_eq!(settings.api_port, 9821);
+        assert_eq!(settings.auto_scan_interval_secs, 10);
+        assert_eq!(settings.log_level, "info");
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let dir =
+            std::env::temp_dir().join(format!("openfing-settings-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = AppSettings {
+            theme: "dark".to_string(),
+            scan_timeout_ms: 2500,
+            ..AppSettings::default()
+        };
+        save_settings(&dir, &settings).unwrap();
+        let loaded = load_settings(&dir);
+        assert_eq!(loaded.theme, "dark");
+        assert_eq!(loaded.scan_timeout_ms, 2500);
+        // Atomic temp file should be gone.
+        assert!(!settings_path(&dir).with_extension("json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let parsed: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            parsed.scan_timeout_ms,
+            AppSettings::default().scan_timeout_ms
+        );
+        assert_eq!(parsed.api_port, 9821);
+    }
 }

@@ -7,14 +7,16 @@
 use openfing_core::model::*;
 use openfing_core::network::MonitorEvent;
 use openfing_core::state::{
-    build_scan_config, scan_host_inner, scan_network_inner,
-    PermissionStatus, ScannerState,
+    build_scan_config, scan_host_inner, scan_network_inner, PermissionStatus, ScannerState,
 };
 use tauri::State;
 
-/// Application state managed by Tauri, wrapping the core scanner state.
+/// Application state managed by Tauri, wrapping the core scanner state and
+/// background task handles.
 pub struct AppState {
     pub scanner: ScannerState,
+    pub api_task: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    pub monitor_task: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
 /// Check whether the current process has the raw-socket permissions needed for
@@ -51,9 +53,9 @@ pub async fn scan_network(
 pub async fn scan_host(
     interface: NetworkInterface,
     ip: String,
-    _state: State<'_, AppState>,
+    state: State<'_, AppState>,
 ) -> Result<Device, String> {
-    scan_host_inner(interface, &ip).await
+    scan_host_inner(interface, &ip, &state.scanner).await
 }
 
 /// Return the current scan progress, if a scan is in progress.
@@ -67,7 +69,7 @@ pub async fn get_scan_progress(
         .scan_progress
         .lock()
         .map(|guard| guard.clone())
-        .map_err(|e| format!("Lock poisoned: {}", e))
+        .map_err(|e| format!("Lock poisoned: {e}"))
 }
 
 /// Drain and return all accumulated network monitoring events (device
@@ -75,15 +77,13 @@ pub async fn get_scan_progress(
 /// removed from the buffer after being returned, so the caller receives each
 /// event exactly once.
 #[tauri::command]
-pub async fn get_monitor_events(
-    state: State<'_, AppState>,
-) -> Result<Vec<MonitorEvent>, String> {
+pub async fn get_monitor_events(state: State<'_, AppState>) -> Result<Vec<MonitorEvent>, String> {
     state
         .scanner
         .monitor_events
         .lock()
         .map(|mut events| std::mem::take(&mut *events))
-        .map_err(|e| format!("Lock poisoned: {}", e))
+        .map_err(|e| format!("Lock poisoned: {e}"))
 }
 
 /// Scan specific TCP ports on a host.  First pings the host to verify
@@ -95,12 +95,9 @@ pub async fn scan_custom_ports(
     ports: Vec<u16>,
     state: State<'_, AppState>,
 ) -> Result<Vec<Port>, String> {
-    let ip_addr: std::net::IpAddr = ip.parse().map_err(|e| format!("Invalid IP: {}", e))?;
+    let ip_addr: std::net::IpAddr = ip.parse().map_err(|e| format!("Invalid IP: {e}"))?;
 
-    // Verify the host is reachable before scanning
-    if openfing_core::scanner::icmp::ping(ip_addr).await.is_err() {
-        return Err("Host unreachable".to_string());
-    }
+    // Do not gate on ICMP: hosts that drop ping often still expose TCP ports.
 
     // Read concurrency from stored settings (falls back to 200)
     let concurrency = build_scan_config(&state.scanner).port_scan_concurrency;
@@ -115,10 +112,13 @@ pub async fn scan_custom_ports(
 /// Requires raw socket access (CAP_NET_RAW) for accurate results.
 #[tauri::command]
 pub async fn scan_udp_ports(ip: String) -> Result<Vec<Port>, String> {
-    let ip_addr: std::net::IpAddr = ip.parse().map_err(|e| format!("Invalid IP: {}", e))?;
-    openfing_core::scanner::port::scan_udp_ports(ip_addr, &openfing_core::scanner::port::COMMON_UDP_PORTS)
-        .await
-        .map_err(|e| e.to_string())
+    let ip_addr: std::net::IpAddr = ip.parse().map_err(|e| format!("Invalid IP: {e}"))?;
+    openfing_core::scanner::port::scan_udp_ports(
+        ip_addr,
+        openfing_core::scanner::port::COMMON_UDP_PORTS,
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// A DHCP lease entry returned to the frontend.
@@ -135,9 +135,12 @@ pub struct DhcpLeaseInfo {
 #[tauri::command]
 pub async fn discover_dhcp_leases() -> Result<Vec<DhcpLeaseInfo>, String> {
     let leases = openfing_core::scanner::dhcp::discover_from_lease_files();
-    Ok(leases.into_iter().map(|l| DhcpLeaseInfo {
-        ip: l.ip.to_string(),
-        mac: l.mac.to_string(),
-        hostname: l.hostname,
-    }).collect())
+    Ok(leases
+        .into_iter()
+        .map(|l| DhcpLeaseInfo {
+            ip: l.ip.to_string(),
+            mac: l.mac.to_string(),
+            hostname: l.hostname,
+        })
+        .collect())
 }

@@ -7,8 +7,8 @@ use openfing_core::network::bandwidth::{measure_device_bandwidth, DeviceBandwidt
 use openfing_core::network::dns_bench::DnsBenchmarkReport;
 use openfing_core::network::health::{self, NetworkHealthReport};
 use openfing_core::network::insights::{self, Insight};
-use openfing_core::network::quality::{self, NetworkQualityScore};
 use openfing_core::network::isp_bench::IspBenchResult;
+use openfing_core::network::quality::{self, NetworkQualityScore};
 use openfing_core::network::speed::SpeedTestResult;
 use openfing_core::network::traceroute::TracerouteResult;
 use openfing_core::network::wifi;
@@ -24,11 +24,7 @@ pub async fn speed_test(state: State<'_, AppState>) -> Result<SpeedTestResult, S
         .map_err(|e| e.to_string())?;
 
     // Record to DB
-    let db_guard = state
-        .scanner
-        .db
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let db_guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(ref db) = *db_guard {
         if let Err(e) = db.record_speed_test(
             result.download_mbps,
@@ -56,11 +52,8 @@ pub async fn dns_benchmark(domain: Option<String>) -> Result<DnsBenchmarkReport,
 /// Run a traceroute to the given target IP address.
 /// Returns per-hop latency and hostname information.
 #[tauri::command]
-pub async fn traceroute(
-    target: String,
-    max_hops: Option<u8>,
-) -> Result<TracerouteResult, String> {
-    let ip: std::net::IpAddr = target.parse().map_err(|e| format!("Invalid IP: {}", e))?;
+pub async fn traceroute(target: String, max_hops: Option<u8>) -> Result<TracerouteResult, String> {
+    let ip: std::net::IpAddr = target.parse().map_err(|e| format!("Invalid IP: {e}"))?;
     openfing_core::network::traceroute::run_traceroute(ip, max_hops, None)
         .await
         .map_err(|e| e.to_string())
@@ -68,17 +61,29 @@ pub async fn traceroute(
 
 /// Compute a composite network quality score by running a speed test and
 /// measuring latency/jitter/packet loss. Returns a weighted score 0-100.
+static QUALITY_CACHE: std::sync::Mutex<Option<(u64, NetworkQualityScore)>> =
+    std::sync::Mutex::new(None);
+
 #[tauri::command]
 pub async fn get_network_quality_score() -> Result<NetworkQualityScore, String> {
+    let now = openfing_core::utils::now_epoch();
+    if let Ok(guard) = QUALITY_CACHE.lock() {
+        if let Some((ts, score)) = guard.as_ref() {
+            if now.saturating_sub(*ts) < 300 {
+                return Ok(score.clone());
+            }
+        }
+    }
+
     // Run speed test for download/upload
     let speed = openfing_core::network::speed::run_speed_test()
         .await
         .map_err(|e| e.to_string())?;
 
     // Measure latency/jitter/loss via ICMP pings
-    let latency_info = openfing_core::network::latency::measure_latency(
-        std::net::IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8)),
-    )
+    let latency_info = openfing_core::network::latency::measure_latency(std::net::IpAddr::V4(
+        std::net::Ipv4Addr::new(8, 8, 8, 8),
+    ))
     .await;
 
     let (latency_ms, jitter_ms, packet_loss) = match latency_info {
@@ -86,13 +91,17 @@ pub async fn get_network_quality_score() -> Result<NetworkQualityScore, String> 
         Err(_) => (speed.ping_ms, speed.jitter_ms, 0.0),
     };
 
-    Ok(quality::compute_quality_score(
+    let score = quality::compute_quality_score(
         latency_ms,
         jitter_ms,
         packet_loss,
         speed.download_mbps,
         speed.upload_mbps,
-    ))
+    );
+    if let Ok(mut guard) = QUALITY_CACHE.lock() {
+        *guard = Some((now, score.clone()));
+    }
+    Ok(score)
 }
 
 /// Run a comprehensive network health check (gateway reachability, internet latency,
@@ -118,19 +127,13 @@ pub async fn network_health_check(
 /// Run a full ISP benchmark: speed test plus ISP detection via external services.
 /// Records the result to the database if available.
 #[tauri::command]
-pub async fn run_isp_benchmark(
-    state: State<'_, AppState>,
-) -> Result<IspBenchResult, String> {
+pub async fn run_isp_benchmark(state: State<'_, AppState>) -> Result<IspBenchResult, String> {
     let result = openfing_core::network::isp_bench::run_isp_benchmark()
         .await
         .map_err(|e| e.to_string())?;
 
     // Record to DB
-    let db_guard = state
-        .scanner
-        .db
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let db_guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(ref db) = *db_guard {
         if let Err(e) = db.record_isp_benchmark(
             result.download_mbps,
@@ -159,9 +162,7 @@ pub async fn wake_on_lan(mac: String) -> Result<bool, String> {
 /// Generate personalized network insights from the current scan results and history.
 /// Covers security, performance, reliability, and optimization recommendations.
 #[tauri::command]
-pub async fn get_network_insights(
-    state: State<'_, AppState>,
-) -> Result<Vec<Insight>, String> {
+pub async fn get_network_insights(state: State<'_, AppState>) -> Result<Vec<Insight>, String> {
     let devices = state
         .scanner
         .last_results
@@ -169,11 +170,7 @@ pub async fn get_network_insights(
         .unwrap_or_else(|e| e.into_inner())
         .clone();
 
-    let db_guard = state
-        .scanner
-        .db
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+    let db_guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
     let db_ref = db_guard.as_ref();
 
     Ok(insights::generate_insights(&devices, db_ref))
@@ -181,24 +178,24 @@ pub async fn get_network_insights(
 
 /// Scan for nearby WiFi networks
 #[tauri::command]
-pub async fn scan_wifi(
-    interface: Option<String>,
-) -> Result<Vec<wifi::WifiNetwork>, String> {
-    let iface = interface.unwrap_or_else(|| {
-        wifi::find_wifi_interface().unwrap_or_else(|| "wlan0".to_string())
-    });
-    wifi::scan_wifi(&iface).map_err(|e| e.to_string())
+pub async fn scan_wifi(interface: Option<String>) -> Result<Vec<wifi::WifiNetwork>, String> {
+    let iface = interface
+        .unwrap_or_else(|| wifi::find_wifi_interface().unwrap_or_else(|| "wlan0".to_string()));
+    tokio::task::spawn_blocking(move || wifi::scan_wifi(&iface))
+        .await
+        .map_err(|e| format!("WiFi scan task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 /// Get WiFi channel analysis and recommendations
 #[tauri::command]
-pub async fn get_wifi_channels(
-    interface: Option<String>,
-) -> Result<wifi::WifiAnalysis, String> {
-    let iface = interface.unwrap_or_else(|| {
-        wifi::find_wifi_interface().unwrap_or_else(|| "wlan0".to_string())
-    });
-    wifi::run_wifi_analysis(&iface).map_err(|e| e.to_string())
+pub async fn get_wifi_channels(interface: Option<String>) -> Result<wifi::WifiAnalysis, String> {
+    let iface = interface
+        .unwrap_or_else(|| wifi::find_wifi_interface().unwrap_or_else(|| "wlan0".to_string()));
+    tokio::task::spawn_blocking(move || wifi::run_wifi_analysis(&iface))
+        .await
+        .map_err(|e| format!("WiFi analysis task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 /// Get bandwidth history for a specific device
@@ -210,7 +207,8 @@ pub async fn get_bandwidth_history(
 ) -> Result<Vec<openfing_core::storage::db::BandwidthHistoryEntry>, String> {
     let db_guard = state.scanner.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized")?;
-    db.get_bandwidth_history(&ip, limit.unwrap_or(100)).map_err(|e| e.to_string())
+    db.get_bandwidth_history(&ip, limit.unwrap_or(100))
+        .map_err(|e| e.to_string())
 }
 
 /// Get current per-device bandwidth estimates
@@ -237,9 +235,9 @@ pub async fn get_device_bandwidth(
 #[tauri::command]
 pub async fn lookup_mac_vendor(mac: String) -> Option<String> {
     let mac_addr = openfing_core::model::MacAddress::new(&mac);
-    mac_addr.oui().and_then(|oui| {
-        openfing_core::fingerprint::oui::lookup_vendor(oui)
-    })
+    mac_addr
+        .oui()
+        .and_then(openfing_core::fingerprint::oui::lookup_vendor)
 }
 
 /// Get internet outage history (paired down/up events)
@@ -250,5 +248,6 @@ pub async fn get_outage_history(
 ) -> Result<Vec<OutageRecord>, String> {
     let db_guard = state.scanner.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("Database not initialized")?;
-    db.get_outage_history(limit.unwrap_or(50)).map_err(|e| e.to_string())
+    db.get_outage_history(limit.unwrap_or(50))
+        .map_err(|e| e.to_string())
 }

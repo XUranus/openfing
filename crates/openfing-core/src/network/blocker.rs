@@ -15,6 +15,8 @@ use tracing::{info, warn};
 
 const ARP_REPLY_INTERVAL: Duration = Duration::from_secs(2);
 
+type TargetList = Vec<(IpAddr, MacAddr)>;
+
 /// Combined block state (single mutex for atomicity)
 struct BlockState {
     blocked: std::collections::HashSet<IpAddr>,
@@ -26,6 +28,7 @@ struct BlockState {
 /// Works by sending forged ARP replies:
 /// - To gateway: "I am <victim_ip>" → gateway sends victim's traffic to us
 /// - To victim: "I am <gateway_ip>" → victim sends traffic to us
+///
 /// Must be repeated periodically to maintain the block.
 pub struct ArpBlocker {
     interface: NetworkInterface,
@@ -87,8 +90,16 @@ impl ArpBlocker {
         let running = self.running.clone();
 
         let handle = std::thread::spawn(move || {
-            if let Err(e) = block_loop(iface, our_mac, gateway_ip, gateway_mac, state, running) {
+            if let Err(e) = block_loop(
+                iface,
+                our_mac,
+                gateway_ip,
+                gateway_mac,
+                state,
+                running.clone(),
+            ) {
                 warn!("ArpBlocker thread exited with error: {}", e);
+                running.store(false, Ordering::SeqCst);
             }
         });
 
@@ -177,14 +188,14 @@ fn block_loop(
     let (mut tx, _rx) = match datalink::channel(&pnet_iface, config) {
         Ok(Channel::Ethernet(tx, rx)) => (tx, rx),
         Ok(_) => bail!("Unsupported channel type"),
-        Err(e) => bail!("Failed to open Ethernet channel: {}", e),
+        Err(e) => bail!("Failed to open Ethernet channel: {e}"),
     };
 
-    // Track previously-blocked IPs to detect unblocks
-    let mut prev_blocked: std::collections::HashSet<IpAddr> = std::collections::HashSet::new();
+    // Track previously-blocked targets (IP + MAC) to restore ARP entries on unblock
+    let mut prev_targets: HashMap<IpAddr, MacAddr> = HashMap::new();
 
     while running.load(Ordering::SeqCst) {
-        let (targets, unblocked): (Vec<(IpAddr, MacAddr)>, Vec<IpAddr>) = {
+        let (targets, unblocked): (TargetList, TargetList) = {
             let s = state.lock().unwrap_or_else(|e| e.into_inner());
             let targets: Vec<(IpAddr, MacAddr)> = s
                 .blocked
@@ -192,10 +203,11 @@ fn block_loop(
                 .filter_map(|ip| s.target_macs.get(ip).map(|mac| (*ip, *mac)))
                 .collect();
 
-            // Detect IPs that were blocked last cycle but not this cycle
-            let unblocked: Vec<IpAddr> = prev_blocked
-                .difference(&s.blocked)
-                .copied()
+            // Detect targets that were blocked last cycle but not this cycle
+            let unblocked: Vec<(IpAddr, MacAddr)> = prev_targets
+                .iter()
+                .filter(|(ip, _)| !s.target_macs.contains_key(*ip))
+                .map(|(ip, mac)| (*ip, *mac))
                 .collect();
 
             (targets, unblocked)
@@ -204,45 +216,30 @@ fn block_loop(
         // Send blocking ARP replies for all blocked targets
         for (victim_ip, victim_mac) in &targets {
             // Send to gateway: "I am <victim_ip>" with our MAC
-            send_arp_reply(
-                &mut *tx,
-                our_mac,
-                *victim_ip,
-                gateway_mac,
-                gateway_ip,
-            );
+            send_arp_reply(&mut *tx, our_mac, *victim_ip, gateway_mac, gateway_ip);
 
             // Send to victim: "I am <gateway_ip>" with our MAC
-            send_arp_reply(
-                &mut *tx,
-                our_mac,
-                gateway_ip,
-                *victim_mac,
-                *victim_ip,
-            );
+            send_arp_reply(&mut *tx, our_mac, gateway_ip, *victim_mac, *victim_ip);
         }
 
-        // Send restoration ARP replies for unblocked devices
-        for victim_ip in &unblocked {
-            // To gateway: restore victim's real MAC
-            // We don't know the victim's real MAC here, so send a request
-            // to trigger the victim to update the gateway's cache
-            // Best effort: send gratuitous ARP with gateway's real MAC
-            send_arp_reply(
-                &mut *tx,
-                gateway_mac,
-                gateway_ip,
-                MacAddr::broadcast(),
-                gateway_ip,
-            );
-            // Also broadcast victim's IP with zero MAC to clear stale entries
+        // Send restoration ARP replies for unblocked devices: re-teach both
+        // the gateway and the victim their real MAC addresses.
+        for (victim_ip, victim_mac) in &unblocked {
+            // Tell gateway: victim_ip is at victim_mac
+            send_arp_reply(&mut *tx, *victim_mac, *victim_ip, gateway_mac, gateway_ip);
+            // Tell victim: gateway_ip is at gateway_mac
+            send_arp_reply(&mut *tx, gateway_mac, gateway_ip, *victim_mac, *victim_ip);
             info!("ArpBlocker: sent restoration ARP for {}", victim_ip);
         }
 
-        // Update previous blocked set
+        // Update previous blocked target map
         {
             let s = state.lock().unwrap_or_else(|e| e.into_inner());
-            prev_blocked = s.blocked.clone();
+            prev_targets = s
+                .blocked
+                .iter()
+                .filter_map(|ip| s.target_macs.get(ip).map(|mac| (*ip, *mac)))
+                .collect();
         }
 
         std::thread::sleep(ARP_REPLY_INTERVAL);
@@ -322,7 +319,7 @@ fn arp_request_resolve(iface: &NetworkInterface, target_ip: IpAddr) -> Result<Ma
     let (mut tx, mut rx) = match datalink::channel(&pnet_iface, config) {
         Ok(Channel::Ethernet(tx, rx)) => (tx, rx),
         Ok(_) => bail!("Unsupported channel type"),
-        Err(e) => bail!("Failed to open Ethernet channel: {}", e),
+        Err(e) => bail!("Failed to open Ethernet channel: {e}"),
     };
 
     let our_mac = iface
@@ -383,7 +380,7 @@ fn arp_request_resolve(iface: &NetworkInterface, target_ip: IpAddr) -> Result<Ma
         }
     }
 
-    bail!("ARP request timeout: could not resolve MAC for {}", target_ip)
+    bail!("ARP request timeout: could not resolve MAC for {target_ip}")
 }
 
 /// Find the pnet interface matching our NetworkInterface
@@ -396,12 +393,20 @@ fn find_pnet_interface(iface: &NetworkInterface) -> Result<pnet::datalink::Netwo
 
 /// Parse "XX:XX:XX:XX:XX:XX" to MacAddr
 pub fn parse_mac(s: &str) -> Option<MacAddr> {
-    let parts: Vec<u8> = s
+    let normalized = s.trim().replace('-', ":");
+    let parts: Vec<u8> = normalized
         .split(':')
-        .filter_map(|p| u8::from_str_radix(p, 16).ok())
-        .collect();
+        .map(|p| {
+            if p.len() != 2 {
+                return None;
+            }
+            u8::from_str_radix(p, 16).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
     if parts.len() == 6 {
-        Some(MacAddr::new(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]))
+        Some(MacAddr::new(
+            parts[0], parts[1], parts[2], parts[3], parts[4], parts[5],
+        ))
     } else {
         None
     }

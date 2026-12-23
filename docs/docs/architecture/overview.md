@@ -17,12 +17,12 @@ OpenFing is an open-source, cross-platform network scanner and security tool. It
     subgraph "Tier 1 — UI"
         DesktopUI["Desktop Frontend<br/>(React + TypeScript + Vite)"]
         MobileUI["Mobile Frontend<br/>(Flutter + Dart)"]
-        RPCClients["External Clients<br/>(HTTP localhost:9877)"]
+        RPCClients["External Clients<br/>(HTTP localhost:9821)"]
     end
 
     subgraph "Tier 2 — Command / Bridge Layer"
         TauriCmds["Tauri Commands<br/>(40+ invoke handlers)"]
-        RPCServer["Axum HTTP RPC Server<br/>(REST on localhost:9877)"]
+        RPCServer["Axum HTTP RPC Server<br/>(REST on localhost:9821)"]
         FFIBridge["FFI Bridge<br/>(C-ABI from openfing-ffi)"]
     end
 

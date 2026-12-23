@@ -143,7 +143,7 @@ resolver = "2"
 members = [
     "crates/openfing-core",
     "crates/openfing-ffi",
-    "apps/desktop/src-tauri",
+    "src-tauri",
 ]
 
 [workspace.package]
@@ -175,7 +175,7 @@ libc = "0.2"
 
 ## How Tauri Integrates with the Workspace
 
-The Tauri backend at `apps/desktop/src-tauri` is a workspace member. Its `Cargo.toml` declares:
+The Tauri backend at `src-tauri` is a workspace member. Its `Cargo.toml` declares:
 
 ```toml
 [dependencies]
@@ -242,8 +242,8 @@ These dependencies are defined at the workspace level and inherited by all Rust 
 <Mermaid chart={`graph TB
     Core["openfing-core<br/>(crates/openfing-core)"]
     FFI["openfing-ffi<br/>(crates/openfing-ffi)"]
-    Desktop["openfing-desktop<br/>(apps/desktop/src-tauri)"]
-    Frontend["Desktop Frontend<br/>(apps/desktop — npm)"]
+    Desktop["openfing-desktop<br/>(src-tauri)"]
+    Frontend["Desktop Frontend<br/>(. — npm)"]
     Mobile["Mobile App<br/>(apps/mobile — Flutter)"]
 
     Core --> FFI

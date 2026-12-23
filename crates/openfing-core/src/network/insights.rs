@@ -29,10 +29,7 @@ pub enum InsightSeverity {
 }
 
 /// Generate personalized insights from current device data and history
-pub fn generate_insights(
-    devices: &[Device],
-    db: Option<&Database>,
-) -> Vec<Insight> {
+pub fn generate_insights(devices: &[Device], db: Option<&Database>) -> Vec<Insight> {
     let mut insights = Vec::new();
 
     // Security insights
@@ -64,8 +61,15 @@ fn severity_order(s: &InsightSeverity) -> u8 {
 
 fn security_insights(devices: &[Device], insights: &mut Vec<Insight>) {
     // Check for devices with many open ports
-    let risky_devices: Vec<&Device> = devices.iter()
-        .filter(|d| d.open_ports.iter().filter(|p| p.state == PortState::Open).count() > 5)
+    let risky_devices: Vec<&Device> = devices
+        .iter()
+        .filter(|d| {
+            d.open_ports
+                .iter()
+                .filter(|p| p.state == PortState::Open)
+                .count()
+                > 5
+        })
         .collect();
 
     if !risky_devices.is_empty() {
@@ -74,12 +78,14 @@ fn security_insights(devices: &[Device], insights: &mut Vec<Insight>) {
             severity: InsightSeverity::Warning,
             title: format!("{} device(s) have many open ports", risky_devices.len()),
             description: "Devices with many open ports are more vulnerable to attacks.".to_string(),
-            recommendation: "Review open ports on these devices and close unnecessary services.".to_string(),
+            recommendation: "Review open ports on these devices and close unnecessary services."
+                .to_string(),
         });
     }
 
     // Check for unknown devices
-    let unknown_count = devices.iter()
+    let unknown_count = devices
+        .iter()
         .filter(|d| d.device_type == DeviceType::Unknown && d.status == DeviceStatus::Online)
         .count();
 
@@ -87,16 +93,20 @@ fn security_insights(devices: &[Device], insights: &mut Vec<Insight>) {
         insights.push(Insight {
             category: InsightCategory::Security,
             severity: InsightSeverity::Suggestion,
-            title: format!("{} unidentified device(s) on network", unknown_count),
+            title: format!("{unknown_count} unidentified device(s) on network"),
             description: "Some devices couldn't be identified by type or vendor.".to_string(),
-            recommendation: "Try to identify these devices. Consider enabling auto-block for unknown devices.".to_string(),
+            recommendation:
+                "Try to identify these devices. Consider enabling auto-block for unknown devices."
+                    .to_string(),
         });
     }
 
     // Check for gateway exposure
     let gateways: Vec<&Device> = devices.iter().filter(|d| d.is_gateway).collect();
     for gw in &gateways {
-        let risky_ports: Vec<u16> = gw.open_ports.iter()
+        let risky_ports: Vec<u16> = gw
+            .open_ports
+            .iter()
             .filter(|p| p.state == PortState::Open && matches!(p.number, 23 | 21 | 80 | 161))
             .map(|p| p.number)
             .collect();
@@ -113,7 +123,8 @@ fn security_insights(devices: &[Device], insights: &mut Vec<Insight>) {
     }
 
     // Check for devices without hostnames
-    let no_hostname = devices.iter()
+    let no_hostname = devices
+        .iter()
         .filter(|d| d.hostname.is_none() && d.status == DeviceStatus::Online)
         .count();
 
@@ -121,17 +132,21 @@ fn security_insights(devices: &[Device], insights: &mut Vec<Insight>) {
         insights.push(Insight {
             category: InsightCategory::Security,
             severity: InsightSeverity::Info,
-            title: format!("{} devices have no hostname", no_hostname),
-            description: "Devices without hostnames may be IoT devices or misconfigured.".to_string(),
-            recommendation: "Assign hostnames to your devices on your router for easier identification.".to_string(),
+            title: format!("{no_hostname} devices have no hostname"),
+            description: "Devices without hostnames may be IoT devices or misconfigured."
+                .to_string(),
+            recommendation:
+                "Assign hostnames to your devices on your router for easier identification."
+                    .to_string(),
         });
     }
 }
 
 fn performance_insights(devices: &[Device], insights: &mut Vec<Insight>) {
     // Check for high-latency devices
-    let high_latency: Vec<&Device> = devices.iter()
-        .filter(|d| d.rtt_ms.map_or(false, |rtt| rtt > 100.0) && d.status == DeviceStatus::Online)
+    let high_latency: Vec<&Device> = devices
+        .iter()
+        .filter(|d| d.rtt_ms.is_some_and(|rtt| rtt > 100.0) && d.status == DeviceStatus::Online)
         .collect();
 
     if !high_latency.is_empty() {
@@ -139,25 +154,35 @@ fn performance_insights(devices: &[Device], insights: &mut Vec<Insight>) {
             category: InsightCategory::Performance,
             severity: InsightSeverity::Suggestion,
             title: format!("{} device(s) have high latency", high_latency.len()),
-            description: "High latency devices may have network issues or be on WiFi with poor signal.".to_string(),
-            recommendation: "Check WiFi signal strength or consider wired connections for critical devices.".to_string(),
+            description:
+                "High latency devices may have network issues or be on WiFi with poor signal."
+                    .to_string(),
+            recommendation:
+                "Check WiFi signal strength or consider wired connections for critical devices."
+                    .to_string(),
         });
     }
 
     // Check total device count
-    let online_count = devices.iter().filter(|d| d.status == DeviceStatus::Online).count();
+    let online_count = devices
+        .iter()
+        .filter(|d| d.status == DeviceStatus::Online)
+        .count();
     if online_count > 50 {
         insights.push(Insight {
             category: InsightCategory::Performance,
             severity: InsightSeverity::Warning,
-            title: format!("{} devices online — high network load", online_count),
-            description: "Many devices may strain your router and reduce individual device speeds.".to_string(),
-            recommendation: "Consider upgrading your router or segmenting the network with VLANs.".to_string(),
+            title: format!("{online_count} devices online — high network load"),
+            description: "Many devices may strain your router and reduce individual device speeds."
+                .to_string(),
+            recommendation: "Consider upgrading your router or segmenting the network with VLANs."
+                .to_string(),
         });
     }
 
     // Check for printers exposed to entire network
-    let printers: Vec<&Device> = devices.iter()
+    let printers: Vec<&Device> = devices
+        .iter()
         .filter(|d| d.device_type == DeviceType::Printer)
         .collect();
 
@@ -166,8 +191,13 @@ fn performance_insights(devices: &[Device], insights: &mut Vec<Insight>) {
             category: InsightCategory::Optimization,
             severity: InsightSeverity::Info,
             title: "Printer(s) detected on network".to_string(),
-            description: format!("{} printer(s) found. Ensure they are on a trusted subnet.", printers.len()),
-            recommendation: "Consider isolating printers on a separate VLAN if handling sensitive documents.".to_string(),
+            description: format!(
+                "{} printer(s) found. Ensure they are on a trusted subnet.",
+                printers.len()
+            ),
+            recommendation:
+                "Consider isolating printers on a separate VLAN if handling sensitive documents."
+                    .to_string(),
         });
     }
 }
@@ -178,7 +208,8 @@ fn reliability_insights(_devices: &[Device], db: &Database, insights: &mut Vec<I
     if history.len() >= 3 {
         let recent_counts: Vec<usize> = history.iter().map(|h| h.device_count).collect();
         let avg = recent_counts.iter().sum::<usize>() as f64 / recent_counts.len() as f64;
-        let max_deviation = recent_counts.iter()
+        let max_deviation = recent_counts
+            .iter()
             .map(|c| (*c as f64 - avg).abs())
             .fold(0.0_f64, f64::max);
 
@@ -198,7 +229,8 @@ fn reliability_insights(_devices: &[Device], db: &Database, insights: &mut Vec<I
 
     // Check for devices that appear and disappear frequently
     let presence_events = db.get_all_presence_events(100).unwrap_or_default();
-    let mut ip_flip_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut ip_flip_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     for event in &presence_events {
         *ip_flip_counts.entry(event.device_ip.clone()).or_insert(0) += 1;
     }
@@ -208,8 +240,8 @@ fn reliability_insights(_devices: &[Device], db: &Database, insights: &mut Vec<I
             insights.push(Insight {
                 category: InsightCategory::Reliability,
                 severity: InsightSeverity::Warning,
-                title: format!("Device {} frequently goes online/offline", ip),
-                description: format!("This device has changed state {} times recently. It may have an unstable connection.", count),
+                title: format!("Device {ip} frequently goes online/offline"),
+                description: format!("This device has changed state {count} times recently. It may have an unstable connection."),
                 recommendation: "Check this device's WiFi signal, cable, or power supply.".to_string(),
             });
         }
@@ -221,7 +253,10 @@ fn optimization_insights(devices: &[Device], db: &Database, insights: &mut Vec<I
     let speed_history = db.get_speed_history(10).unwrap_or_default();
     if speed_history.len() >= 4 {
         let recent = &speed_history[0];
-        let older_avg_dl = speed_history[3..].iter().map(|s| s.download_mbps).sum::<f64>()
+        let older_avg_dl = speed_history[3..]
+            .iter()
+            .map(|s| s.download_mbps)
+            .sum::<f64>()
             / (speed_history.len() - 3) as f64;
 
         if recent.download_mbps < older_avg_dl * 0.7 && older_avg_dl > 10.0 {
@@ -245,16 +280,21 @@ fn optimization_insights(devices: &[Device], db: &Database, insights: &mut Vec<I
                 category: InsightCategory::Optimization,
                 severity: InsightSeverity::Suggestion,
                 title: format!("High jitter detected ({:.0}ms)", recent.jitter_ms),
-                description: "High jitter can cause issues with video calls, gaming, and streaming.".to_string(),
-                recommendation: "Use QoS settings on your router to prioritize real-time traffic.".to_string(),
+                description:
+                    "High jitter can cause issues with video calls, gaming, and streaming."
+                        .to_string(),
+                recommendation: "Use QoS settings on your router to prioritize real-time traffic."
+                    .to_string(),
             });
         }
     }
 
     // Suggest extended port scan if many unknowns
-    let unknown_ratio = devices.iter()
+    let unknown_ratio = devices
+        .iter()
         .filter(|d| d.device_type == DeviceType::Unknown)
-        .count() as f64 / devices.len().max(1) as f64;
+        .count() as f64
+        / devices.len().max(1) as f64;
 
     if unknown_ratio > 0.3 && devices.len() > 3 {
         insights.push(Insight {
@@ -265,7 +305,9 @@ fn optimization_insights(devices: &[Device], db: &Database, insights: &mut Vec<I
                 "{:.0}% of devices are unknown. Extended port scanning may help identify them.",
                 unknown_ratio * 100.0
             ),
-            recommendation: "Enable 'Extended Port Scan' in Settings for better device fingerprinting.".to_string(),
+            recommendation:
+                "Enable 'Extended Port Scan' in Settings for better device fingerprinting."
+                    .to_string(),
         });
     }
 }

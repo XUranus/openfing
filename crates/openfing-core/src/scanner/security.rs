@@ -6,6 +6,9 @@ pub fn analyze_device(device: &Device) -> Vec<SecurityFinding> {
     let mut findings = Vec::new();
 
     for port in &device.open_ports {
+        if port.state != PortState::Open {
+            continue;
+        }
         if let Some(finding) = analyze_port(port) {
             findings.push(finding);
         }
@@ -48,7 +51,8 @@ fn analyze_port(port: &Port) -> Option<SecurityFinding> {
         139 | 445 => Some(SecurityFinding {
             severity: RiskLevel::High,
             title: "SMB/CIFS file sharing exposed".into(),
-            description: "SMB ports are frequent targets for ransomware (WannaCry, EternalBlue)".into(),
+            description: "SMB ports are frequent targets for ransomware (WannaCry, EternalBlue)"
+                .into(),
             port: Some(port.number),
             recommendation: "Disable SMBv1, restrict access to trusted networks only".into(),
         }),
@@ -69,7 +73,8 @@ fn analyze_port(port: &Port) -> Option<SecurityFinding> {
         3389 => Some(SecurityFinding {
             severity: RiskLevel::High,
             title: "Remote Desktop exposed".into(),
-            description: "RDP is frequently targeted by brute-force attacks and BlueKeep exploits".into(),
+            description: "RDP is frequently targeted by brute-force attacks and BlueKeep exploits"
+                .into(),
             port: Some(3389),
             recommendation: "Use VPN for remote access, enable NLA, restrict by IP".into(),
         }),
@@ -97,7 +102,8 @@ fn analyze_port(port: &Port) -> Option<SecurityFinding> {
         8080 | 8443 => Some(SecurityFinding {
             severity: RiskLevel::Low,
             title: "Alternative HTTP port open".into(),
-            description: "Non-standard HTTP port may indicate admin panels or proxy services".into(),
+            description: "Non-standard HTTP port may indicate admin panels or proxy services"
+                .into(),
             port: Some(port.number),
             recommendation: "Verify the service is intentional and properly secured".into(),
         }),
@@ -111,7 +117,9 @@ fn analyze_port(port: &Port) -> Option<SecurityFinding> {
         27017 => Some(SecurityFinding {
             severity: RiskLevel::Critical,
             title: "MongoDB exposed".into(),
-            description: "MongoDB without auth allows full database access — frequent ransomware target".into(),
+            description:
+                "MongoDB without auth allows full database access — frequent ransomware target"
+                    .into(),
             port: Some(27017),
             recommendation: "Enable authentication, bind to localhost, enable TLS".into(),
         }),

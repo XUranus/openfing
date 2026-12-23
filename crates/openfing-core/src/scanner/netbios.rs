@@ -43,19 +43,15 @@ fn build_name_query() -> Vec<u8> {
     // Questions: 1, Answers: 0, Authority: 0, Additional: 0
     pkt.extend_from_slice(&[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
-    // QNAME: encode "*  " (wildcard, padded to 15 chars + suffix byte 0x00)
-    // NetBIOS name encoding: each char split into two nibbles, plus 0x20 padding
-    // Encoded: first nibble = (byte >> 4) + 0x41, second nibble = (byte & 0x0F) + 0x41
-    // The wildcard '*' (0x2A) encodes to: (0x02 + 0x41, 0x0A + 0x41) = (0x43, 0x4B)
-    pkt.push(32); // length of encoded name (2 * 15 + 2)
-    // Encode '*' (0x2A) -> (0x2A >> 4) + 0x41 = 0x43, (0x2A & 0x0F) + 0x41 = 0x4B
+    // QNAME: wildcard node-status query name ("*" padded with 15 null bytes).
+    // NetBIOS first-level encoding: each byte becomes two nibbles + 'A' (0x41).
+    pkt.push(32); // length of encoded name (16 bytes -> 32 encoded chars)
+                  // Encode '*' (0x2A) -> (0x2A >> 4) + 0x41 = 0x43, (0x2A & 0x0F) + 0x41 = 0x4B
     pkt.extend_from_slice(&[0x43, 0x4B]);
-    // Encode 14 spaces (0x20) -> (0x20 >> 4) + 0x41 = 0x43, (0x20 & 0x0F) + 0x41 = 0x61
-    for _ in 0..14 {
-        pkt.extend_from_slice(&[0x43, 0x61]);
+    // Remaining 15 bytes are 0x00 (encoded as 'AA' = 0x41, 0x41)
+    for _ in 0..15 {
+        pkt.extend_from_slice(&[0x41, 0x41]);
     }
-    // Suffix: 0x00 encoded -> (0x00 >> 4) + 0x41 = 0x41, (0x00 & 0x0F) + 0x41 = 0x41
-    pkt.extend_from_slice(&[0x41, 0x41]);
     // Null terminator for QNAME
     pkt.push(0x00);
 
@@ -228,7 +224,7 @@ mod tests {
         assert_eq!(pkt[1], 0x55); // Transaction ID low
         assert_eq!(pkt[4], 0x00); // QDCOUNT high
         assert_eq!(pkt[5], 0x01); // QDCOUNT low
-        // QNAME length should be 32
+                                  // QNAME length should be 32
         assert_eq!(pkt[12], 32);
         // QTYPE should be 33 (NBSTAT)
         assert_eq!(pkt[pkt.len() - 4], 0x00);

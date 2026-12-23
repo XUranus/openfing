@@ -25,13 +25,16 @@ fn parse_mac(mac: &str) -> Result<[u8; 6]> {
     let cleaned = mac.replace('-', ":").to_uppercase();
     let parts: Vec<&str> = cleaned.split(':').collect();
     if parts.len() != 6 {
-        anyhow::bail!("Invalid MAC address format: {}", mac);
+        anyhow::bail!("Invalid MAC address format: {mac}");
     }
 
     let mut bytes = [0u8; 6];
     for (i, part) in parts.iter().enumerate() {
+        if part.len() != 2 {
+            anyhow::bail!("Invalid MAC address byte: {part}");
+        }
         bytes[i] = u8::from_str_radix(part, 16)
-            .map_err(|_| anyhow::anyhow!("Invalid hex byte in MAC: {}", part))?;
+            .map_err(|_| anyhow::anyhow!("Invalid hex byte in MAC: {part}"))?;
     }
     Ok(bytes)
 }
@@ -41,9 +44,7 @@ fn build_magic_packet(mac: &[u8; 6]) -> [u8; 102] {
     let mut packet = [0u8; 102];
 
     // First 6 bytes: 0xFF
-    for i in 0..6 {
-        packet[i] = 0xFF;
-    }
+    packet[..6].fill(0xFF);
 
     // Next 96 bytes: MAC repeated 16 times
     for i in 0..16 {

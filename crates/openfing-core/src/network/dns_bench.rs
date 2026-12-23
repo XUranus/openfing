@@ -51,18 +51,30 @@ pub async fn run_dns_benchmark(domain: Option<&str>) -> Result<DnsBenchmarkRepor
 
     info!("Starting DNS benchmark for '{}'", query_domain);
 
-    let mut results = Vec::new();
-
-    for (name, ip_str) in DNS_SERVERS {
-        let ip: IpAddr = ip_str.parse()?;
-        let result = benchmark_server(*name, ip, &query_domain, samples).await;
-        results.push(result);
-    }
+    let futs = DNS_SERVERS.iter().map(|(name, ip_str)| {
+        let query_domain = query_domain.clone();
+        async move {
+            let ip: IpAddr = ip_str.parse()?;
+            Ok::<_, anyhow::Error>(benchmark_server(name, ip, &query_domain, samples).await)
+        }
+    });
+    let mut results: Vec<DnsBenchmarkResult> = futures::future::join_all(futs)
+        .await
+        .into_iter()
+        .filter_map(|r| r.ok())
+        .collect();
 
     // Sort by average response time
-    results.sort_by(|a, b| a.avg_ms.partial_cmp(&b.avg_ms).unwrap_or(std::cmp::Ordering::Equal));
+    results.sort_by(|a, b| {
+        a.avg_ms
+            .partial_cmp(&b.avg_ms)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
-    let fastest = results.first().map(|r| r.server.clone()).unwrap_or_default();
+    let fastest = results
+        .first()
+        .map(|r| r.server.clone())
+        .unwrap_or_default();
 
     Ok(DnsBenchmarkReport {
         results,
@@ -82,12 +94,9 @@ async fn benchmark_server(
     let mut successes = 0u32;
 
     for _ in 0..samples {
-        match dns_query_time(server_ip, domain, 2000).await {
-            Ok(ms) => {
-                times.push(ms);
-                successes += 1;
-            }
-            Err(_) => {}
+        if let Ok(ms) = dns_query_time(server_ip, domain, 2000).await {
+            times.push(ms);
+            successes += 1;
         }
     }
 
@@ -123,30 +132,29 @@ async fn dns_query_time(server: IpAddr, domain: &str, timeout_ms: u64) -> Result
 
     let start = Instant::now();
     socket.send_to(&packet, addr).await?;
+    let deadline = start + Duration::from_millis(timeout_ms);
 
     let mut buf = [0u8; 512];
-    let result = tokio::time::timeout(
-        Duration::from_millis(timeout_ms),
-        socket.recv_from(&mut buf),
-    )
-    .await;
-
-    match result {
-        Ok(Ok((len, src))) if len >= 12 => {
-            // Validate source IP matches the DNS server we queried
-            if src.ip() != server {
-                anyhow::bail!("Response from unexpected source {}", src.ip());
-            }
-            // Validate transaction ID matches our request
-            let resp_txn_id = u16::from_be_bytes([buf[0], buf[1]]);
-            if resp_txn_id != txn_id {
-                anyhow::bail!("Transaction ID mismatch: expected 0x{:04x}, got 0x{:04x}", txn_id, resp_txn_id);
-            }
-            let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            Ok(elapsed)
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            anyhow::bail!("DNS query timeout");
         }
-        Ok(Ok(_)) => anyhow::bail!("DNS response too short"),
-        _ => anyhow::bail!("DNS query timeout or empty response"),
+        match tokio::time::timeout(remaining, socket.recv_from(&mut buf)).await {
+            Ok(Ok((len, src))) => {
+                if len < 12 || src.ip() != server {
+                    // Ignore unrelated/spoofed packets until the deadline.
+                    continue;
+                }
+                let resp_txn_id = u16::from_be_bytes([buf[0], buf[1]]);
+                if resp_txn_id != txn_id {
+                    continue;
+                }
+                return Ok(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            Ok(Err(_)) => continue,
+            Err(_) => anyhow::bail!("DNS query timeout"),
+        }
     }
 }
 
@@ -199,7 +207,7 @@ mod tests {
         assert_eq!(pkt[0..2], txn_id.to_be_bytes());
         // QNAME: google (6) + com (3) + root (1) = 10 bytes after header
         assert_eq!(pkt[12], 6); // "google" length
-        assert_eq!(pkt[18], 3); // "com" length
-        assert_eq!(pkt[22], 0); // root
+        assert_eq!(pkt[19], 3); // "com" length
+        assert_eq!(pkt[23], 0); // root
     }
 }

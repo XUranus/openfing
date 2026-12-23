@@ -32,7 +32,7 @@ OpenFing Desktop is a native network scanner and monitoring application built wi
         State["ScannerState"]
         Monitor["Background Monitor"]
         Tray["System Tray"]
-        RPC["RPC Server :9877"]
+        RPC["RPC Server :9821"]
         DB["SQLite Database"]
         Core["openfing-core crate"]
     end
@@ -64,7 +64,7 @@ Tauri's architecture means OpenFing uses the operating system's native web rende
 
 ## Frontend Stack
 
-The frontend is a single-page application located at `apps/desktop/src/`:
+The frontend is a single-page application located at `src/`:
 
 - **React 18** -- Component-based UI with hooks
 - **TypeScript** -- Type-safe development with interfaces that mirror Rust structs
@@ -77,11 +77,11 @@ The frontend maintains 19 TSX page components. Global scan state is provided thr
 
 ## Backend Stack
 
-The backend is a Rust application at `apps/desktop/src-tauri/`:
+The backend is a Rust application at `src-tauri/`:
 
 - **Tauri commands** -- 37 registered commands across 4 modules (`scanner`, `network`, `settings`, `rpc`)
 - **Background monitor** -- A tokio async task that periodically scans the network, detects device state changes, persists results to SQLite, auto-blocks unknown devices, and enforces parental control schedules
-- **RPC server** -- An Axum HTTP server on `localhost:9877` that mirrors all Tauri commands as REST endpoints, enabling external tools and scripts to control OpenFing
+- **RPC server** -- An Axum HTTP server on `localhost:9821` that mirrors all Tauri commands as REST endpoints, enabling external tools and scripts to control OpenFing
 - **System tray** -- Scan, Show, and Quit menu items with tooltip
 - **openfing-core** -- Shared Rust crate providing ARP scanning, port scanning, device fingerprinting, OUI MAC vendor lookup, and network monitoring
 
@@ -124,17 +124,17 @@ Tauri serializes arguments and return values as JSON automatically. Rust `Result
 
 ```bash
 # Install frontend dependencies
-cd apps/desktop && npm install
+npm install
 
 # Run the desktop app in development mode (hot-reload frontend)
-cd apps/desktop && npm run tauri dev
+npm run tauri dev
 ```
 
 ### Production Build
 
 ```bash
 # Build optimized binary
-cd apps/desktop && npm run tauri build
+npm run tauri build
 ```
 
 The build output is a platform-specific binary (e.g., `.deb` and `.AppImage` on Linux, `.dmg` on macOS, `.msi` on Windows).
@@ -142,7 +142,7 @@ The build output is a platform-specific binary (e.g., `.deb` and `.AppImage` on 
 ### Project Structure
 
 ```
-apps/desktop/
+./
   src/                    # React frontend
     App.tsx               # Router + layout + sidebar
     main.tsx              # React entry point

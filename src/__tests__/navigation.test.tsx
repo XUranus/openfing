@@ -13,8 +13,14 @@ function renderApp(overrides?: Record<string, (...args: any[]) => any>) {
 const NAV_LINKS = [
   'Dashboard', 'Devices', 'Topology', 'Presence', 'Timeline',
   'Speed Test', 'Security', 'Insights', 'History', 'DNS',
-  'Traceroute', 'Health', 'Parental', 'ISP', 'Settings',
+  'Traceroute', 'Health', 'Outages', 'Parental', 'ISP', 'WiFi',
+  'Bandwidth', 'Automation', 'Settings',
 ];
+
+// Both the desktop sidebar and mobile bottom nav use <nav>; pick sidebar.
+function sidebar() {
+  return screen.getAllByRole('navigation')[0];
+}
 
 describe('Navigation', () => {
   it('renders sidebar with logo "OpenFing"', async () => {
@@ -29,7 +35,7 @@ describe('Navigation', () => {
     renderApp();
 
     await waitFor(() => {
-      const nav = screen.getByRole('navigation');
+      const nav = sidebar();
       for (const link of NAV_LINKS) {
         expect(within(nav).getByText(link)).toBeTruthy();
       }
@@ -42,11 +48,11 @@ describe('Navigation', () => {
     const user = (await import('@testing-library/user-event')).default.setup();
 
     await waitFor(() => {
-      const nav = screen.getByRole('navigation');
+      const nav = sidebar();
       expect(within(nav).getByText('Devices')).toBeTruthy();
     });
 
-    const nav = screen.getByRole('navigation');
+    const nav = sidebar();
     await user.click(within(nav).getByText('Devices'));
 
     await waitFor(() => {
@@ -60,11 +66,11 @@ describe('Navigation', () => {
     const user = (await import('@testing-library/user-event')).default.setup();
 
     await waitFor(() => {
-      const nav = screen.getByRole('navigation');
+      const nav = sidebar();
       expect(within(nav).getByText('Speed Test')).toBeTruthy();
     });
 
-    const nav = screen.getByRole('navigation');
+    const nav = sidebar();
     await user.click(within(nav).getByText('Speed Test'));
 
     await waitFor(() => {
@@ -78,11 +84,11 @@ describe('Navigation', () => {
     const user = (await import('@testing-library/user-event')).default.setup();
 
     await waitFor(() => {
-      const nav = screen.getByRole('navigation');
+      const nav = sidebar();
       expect(within(nav).getByText('Settings')).toBeTruthy();
     });
 
-    const nav = screen.getByRole('navigation');
+    const nav = sidebar();
     await user.click(within(nav).getByText('Settings'));
 
     await waitFor(() => {

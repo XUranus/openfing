@@ -7,7 +7,7 @@ use super::scan::AppState;
 use openfing_core::model::*;
 use openfing_core::scanner::camera_detect::{self, CameraFinding};
 use openfing_core::scanner::privacy::{self, PrivacyFinding};
-use openfing_core::scanner::router_vuln::{self, RouterVulnFinding, RouterSecurityScore};
+use openfing_core::scanner::router_vuln::{self, RouterSecurityScore, RouterVulnFinding};
 use openfing_core::scanner::security;
 use tauri::State;
 
@@ -27,7 +27,10 @@ pub async fn get_security_findings(
     let findings = security::analyze_all(&devices);
 
     // Convert IpAddr keys to String for JSON serialization
-    Ok(findings.into_iter().map(|(ip, f)| (ip.to_string(), f)).collect())
+    Ok(findings
+        .into_iter()
+        .map(|(ip, f)| (ip.to_string(), f))
+        .collect())
 }
 
 /// Analyze all gateway/router devices for common vulnerabilities (Telnet, UPnP,
@@ -45,15 +48,16 @@ pub async fn get_router_vulns(
 
     let findings = router_vuln::analyze_all_routers(&devices);
 
-    Ok(findings.into_iter().map(|(ip, f)| (ip.to_string(), f)).collect())
+    Ok(findings
+        .into_iter()
+        .map(|(ip, f)| (ip.to_string(), f))
+        .collect())
 }
 
 /// Detect potential hidden cameras on the network by checking vendor OUI prefixes,
 /// camera-related ports (RTSP, ONVIF, etc.), banner keywords, and vendor names.
 #[tauri::command]
-pub async fn get_camera_findings(
-    state: State<'_, AppState>,
-) -> Result<Vec<CameraFinding>, String> {
+pub async fn get_camera_findings(state: State<'_, AppState>) -> Result<Vec<CameraFinding>, String> {
     let devices = state
         .scanner
         .last_results
@@ -79,7 +83,10 @@ pub async fn get_router_security_scores(
 
     let scores = router_vuln::score_all_routers(&devices);
 
-    Ok(scores.into_iter().map(|(ip, s)| (ip.to_string(), s)).collect())
+    Ok(scores
+        .into_iter()
+        .map(|(ip, s)| (ip.to_string(), s))
+        .collect())
 }
 
 /// Run a comprehensive privacy scan combining camera detection, hidden network
@@ -96,8 +103,13 @@ pub async fn get_privacy_findings(
         .clone();
 
     // Get WiFi networks if available (on Android/Linux with WiFi)
-    let wifi_networks = openfing_core::network::wifi::scan_wifi("wlan0")
-        .unwrap_or_default();
+    let wifi_networks = tokio::task::spawn_blocking(|| {
+        let iface = openfing_core::network::wifi::find_wifi_interface()
+            .unwrap_or_else(|| "wlan0".to_string());
+        openfing_core::network::wifi::scan_wifi(&iface).unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
 
     Ok(privacy::scan_privacy(&devices, &wifi_networks))
 }

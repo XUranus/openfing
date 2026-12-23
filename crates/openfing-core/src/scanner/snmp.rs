@@ -76,7 +76,7 @@ fn encode_int(value: i32) -> Vec<u8> {
     if value == 0 {
         result.push(1);
         result.push(0);
-    } else if value >= 0 && value <= 127 {
+    } else if (0..=127).contains(&value) {
         result.push(1);
         result.push(value as u8);
     } else {
@@ -147,11 +147,16 @@ fn parse_snmp_response(data: &[u8]) -> Option<SnmpInfo> {
     offset += 1;
     let (pdu_len, len_bytes) = decode_length(&data[offset..])?;
     offset += len_bytes;
-    let pdu_end = offset + pdu_len;
+    let pdu_end = match offset.checked_add(pdu_len) {
+        Some(end) if end <= data.len() => end,
+        _ => return None,
+    };
 
     // Skip request-id, error-status, error-index (3 INTEGERs)
     for _ in 0..3 {
-        if offset >= pdu_end { return None; }
+        if offset >= pdu_end {
+            return None;
+        }
         let (_, consumed) = decode_tlv(&data[offset..])?;
         offset += consumed;
     }
@@ -165,7 +170,10 @@ fn parse_snmp_response(data: &[u8]) -> Option<SnmpInfo> {
         (cl, tc - cl) // header_len = tag(1) + length_encoding
     };
     offset += vbl_header_len; // skip tag+length, now at content
-    let _vbl_end = offset + vbl_content_len;
+    let _vbl_end = match offset.checked_add(vbl_content_len) {
+        Some(end) if end <= data.len() => end,
+        _ => return None,
+    };
 
     let mut sys_descr = None;
     let mut sys_object_id = None;
@@ -175,9 +183,14 @@ fn parse_snmp_response(data: &[u8]) -> Option<SnmpInfo> {
 
     // Parse each VarBind
     while offset < _vbl_end {
-        if data[offset] != 0x30 { break; }
+        if data[offset] != 0x30 {
+            break;
+        }
         let (vb_content_len, vb_total) = decode_tlv(&data[offset..])?;
-        let vb_end = offset + vb_total;
+        let vb_end = match offset.checked_add(vb_total) {
+            Some(end) if end <= data.len() && vb_total >= vb_content_len => end,
+            _ => break,
+        };
         let mut inner = offset + (vb_total - vb_content_len); // skip VarBind SEQUENCE header
 
         // Parse OID
@@ -186,9 +199,16 @@ fn parse_snmp_response(data: &[u8]) -> Option<SnmpInfo> {
             continue;
         }
         let (oid_len, oid_total) = decode_tlv(&data[inner..])?;
+        if oid_total < oid_len {
+            break;
+        }
         let oid_data_start = inner + (oid_total - oid_len);
-        let oid = &data[oid_data_start..oid_data_start + oid_len];
-        inner = oid_data_start + oid_len;
+        let oid_end = match oid_data_start.checked_add(oid_len) {
+            Some(end) if end <= vb_end => end,
+            _ => break,
+        };
+        let oid = &data[oid_data_start..oid_end];
+        inner = oid_end;
 
         // Parse value
         if inner >= vb_end {
@@ -210,7 +230,10 @@ fn parse_snmp_response(data: &[u8]) -> Option<SnmpInfo> {
     }
 
     if sys_descr.is_some() || sys_object_id.is_some() {
-        Some(SnmpInfo { sys_descr, sys_object_id })
+        Some(SnmpInfo {
+            sys_descr,
+            sys_object_id,
+        })
     } else {
         None
     }
@@ -222,7 +245,8 @@ fn decode_tlv(data: &[u8]) -> Option<(usize, usize)> {
         return None;
     }
     let (len, consumed) = decode_length(&data[1..])?;
-    Some((len, 1 + consumed + len))
+    let total = 1usize.checked_add(consumed)?.checked_add(len)?;
+    Some((len, total))
 }
 
 /// Decode ASN.1 length field, return (length, bytes_consumed)
@@ -333,12 +357,7 @@ mod tests {
         let varbind = concat_tlv(0x30, &[oid, value]);
         let varbind_list = concat_tlv(0x30, &[varbind]);
 
-        let response_pdu = concat_tlv(0xA2, &[
-            request_id,
-            error_status,
-            error_index,
-            varbind_list,
-        ]);
+        let response_pdu = concat_tlv(0xA2, &[request_id, error_status, error_index, varbind_list]);
 
         concat_tlv(0x30, &[version, community, response_pdu])
     }

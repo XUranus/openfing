@@ -26,11 +26,11 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
 /// Tries each until one succeeds so the test works in regions where
 /// Google is blocked (e.g. mainland China).
 const LATENCY_URLS: &[&str] = &[
-    "https://www.baidu.com",           // China — almost always reachable
-    "https://speed.cloudflare.com",    // Global CDN edge
-    "https://www.apple.com",           // Global
-    "https://www.microsoft.com",       // Global
-    "https://www.google.com",          // US / unrestricted regions
+    "https://speed.cloudflare.com", // Same host as the speed test (Global)
+    "https://www.baidu.com",        // China fallback
+    "https://www.apple.com",        // Global
+    "https://www.microsoft.com",    // Global
+    "https://www.google.com",       // US / unrestricted regions
 ];
 
 /// Cloudflare speed-test endpoints (CDN-backed, accessible in most regions
@@ -55,13 +55,14 @@ pub async fn run_speed_test() -> Result<SpeedTestResult> {
     // 3. Upload test
     let upload = measure_upload(CF_UPLOAD_URL).await?;
 
-    // Extract hostname for display
-    let server = latency_url
+    // Report the host that actually served the download/upload measurement.
+    let server = CF_DOWNLOAD_URL
         .split("://")
         .nth(1)
         .and_then(|s| s.split('/').next())
-        .unwrap_or("Cloudflare")
+        .unwrap_or("speed.cloudflare.com")
         .to_string();
+    let _ = latency_url;
 
     let result = SpeedTestResult {
         download_mbps: download,

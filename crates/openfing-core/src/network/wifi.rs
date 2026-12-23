@@ -71,8 +71,11 @@ mod android_wifi {
     /// Uses RTLD_DEFAULT to search all already-loaded libraries (libart.so
     /// is already mapped by the system's zygote process — no need to dlopen).
     unsafe fn get_jvm_from_activity() -> anyhow::Result<JavaVM> {
-        type GetCreatedJavaVMsFn =
-            unsafe extern "C" fn(*mut *mut jni::sys::JavaVM, jni::sys::jsize, *mut jni::sys::jsize) -> jni::sys::jint;
+        type GetCreatedJavaVMsFn = unsafe extern "C" fn(
+            *mut *mut jni::sys::JavaVM,
+            jni::sys::jsize,
+            *mut jni::sys::jsize,
+        ) -> jni::sys::jint;
 
         let sym = libc::dlsym(
             libc::RTLD_DEFAULT,
@@ -93,7 +96,8 @@ mod android_wifi {
             anyhow::bail!("No JavaVM found (status={}, count={})", status, count);
         }
 
-        Ok(JavaVM::from_raw(vm_ptr).map_err(|e| anyhow::anyhow!("JavaVM::from_raw failed: {}", e))?)
+        Ok(JavaVM::from_raw(vm_ptr)
+            .map_err(|e| anyhow::anyhow!("JavaVM::from_raw failed: {}", e))?)
     }
 
     /// Call Kotlin's WifiHelper.scan(context) and parse the JSON result.
@@ -103,24 +107,28 @@ mod android_wifi {
 
         // Get the MainActivity instance: MainActivity.getInstance()
         let activity_class = env.find_class("com/openfing/desktop/MainActivity")?;
-        let activity_obj = env.call_static_method(
-            activity_class,
-            "getInstance",
-            "()Lcom/openfing/desktop/MainActivity;",
-            &[],
-        )?.l()?;
+        let activity_obj = env
+            .call_static_method(
+                activity_class,
+                "getInstance",
+                "()Lcom/openfing/desktop/MainActivity;",
+                &[],
+            )?
+            .l()?;
         if activity_obj.is_null() {
             anyhow::bail!("WryActivity instance is null");
         }
 
         // Call WifiHelper.scan(context) — context is the Activity (extends Context)
         let wifi_class = env.find_class("com/openfing/desktop/WifiHelper")?;
-        let result_obj = env.call_static_method(
-            wifi_class,
-            "scan",
-            "(Landroid/content/Context;)Ljava/lang/String;",
-            &[JValue::Object(&activity_obj)],
-        )?.l()?;
+        let result_obj = env
+            .call_static_method(
+                wifi_class,
+                "scan",
+                "(Landroid/content/Context;)Ljava/lang/String;",
+                &[JValue::Object(&activity_obj)],
+            )?
+            .l()?;
 
         let result_jstring = jni::objects::JString::from(result_obj);
         let result_str: String = env.get_string(&result_jstring)?.into();
@@ -157,7 +165,7 @@ mod android_wifi {
 
 // ──────────────────────── Linux (iw) ────────────────────────
 
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
 mod linux_wifi {
     use super::*;
     use std::process::Command;
@@ -168,11 +176,15 @@ mod linux_wifi {
             .output()?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("iw scan failed: {}", stderr);
+            anyhow::bail!("iw scan failed: {stderr}");
         }
         let stdout = String::from_utf8_lossy(&output.stdout);
         let networks = parse_iw_scan(&stdout);
-        info!("WiFi scan found {} networks on {}", networks.len(), interface);
+        info!(
+            "WiFi scan found {} networks on {}",
+            networks.len(),
+            interface
+        );
         Ok(networks)
     }
 
@@ -235,11 +247,7 @@ mod linux_wifi {
             } else if trimmed.starts_with("signal:") {
                 let parts: Vec<&str> = trimmed.split(':').collect();
                 if parts.len() >= 2 {
-                    let val = parts[1]
-                        .trim()
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("-100");
+                    let val = parts[1].split_whitespace().next().unwrap_or("-100");
                     current_signal = val.parse::<f64>().unwrap_or(-100.0) as i32;
                 }
             } else if trimmed.starts_with("SSID:") {
@@ -248,7 +256,8 @@ mod linux_wifi {
                     .unwrap_or("")
                     .trim()
                     .to_string();
-            } else if trimmed.contains("WPA") || trimmed.contains("WEP") || trimmed.contains("RSN") {
+            } else if trimmed.contains("WPA") || trimmed.contains("WEP") || trimmed.contains("RSN")
+            {
                 if trimmed.contains("WPA3") || trimmed.contains("RSN") {
                     current_encryption = "WPA2/WPA3".to_string();
                 } else if trimmed.contains("WPA2") {
@@ -296,11 +305,7 @@ mod linux_wifi {
             } else if trimmed.starts_with("signal:") {
                 let parts: Vec<&str> = trimmed.split(':').collect();
                 if parts.len() >= 2 {
-                    let val = parts[1]
-                        .trim()
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("-100");
+                    let val = parts[1].split_whitespace().next().unwrap_or("-100");
                     signal = val.parse::<f64>().unwrap_or(-100.0) as i32;
                 }
             } else if trimmed.starts_with("freq:") {
@@ -332,9 +337,14 @@ pub fn scan_wifi(interface: &str) -> anyhow::Result<Vec<WifiNetwork>> {
         let _ = interface; // unused on Android
         android_wifi::scan_wifi_android()
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         linux_wifi::scan_wifi_linux(interface)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    {
+        let _ = interface;
+        anyhow::bail!("WiFi scanning is only supported on Linux and Android")
     }
 }
 
@@ -342,19 +352,22 @@ pub fn get_connected_info(interface: &str) -> Option<WifiNetwork> {
     #[cfg(target_os = "android")]
     {
         let _ = interface;
-        // On Android, the connected info is included in scan results (is_connected=true).
-        // We can also return it from the scan. For now, None is handled by caller.
+        // Android fills `is_connected` in scan results; handled by run_wifi_analysis.
         None
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         linux_wifi::get_connected_info_linux(interface)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    {
+        let _ = interface;
+        None
     }
 }
 
 pub fn analyze_channels(networks: &[WifiNetwork]) -> (Vec<ChannelInfo>, u32, u32) {
-    let mut channel_counts: std::collections::HashMap<u32, u32> =
-        std::collections::HashMap::new();
+    let mut channel_counts: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     for net in networks {
         *channel_counts.entry(net.channel).or_insert(0) += 1;
     }
@@ -396,7 +409,8 @@ pub fn analyze_channels(networks: &[WifiNetwork]) -> (Vec<ChannelInfo>, u32, u32
 pub fn run_wifi_analysis(interface: &str) -> anyhow::Result<WifiAnalysis> {
     let networks = scan_wifi(interface)?;
     let (channels, rec_2ghz, rec_5ghz) = analyze_channels(&networks);
-    let connected = get_connected_info(interface);
+    let connected =
+        get_connected_info(interface).or_else(|| networks.iter().find(|n| n.is_connected).cloned());
     Ok(WifiAnalysis {
         networks,
         channels,
@@ -414,22 +428,26 @@ pub fn find_wifi_interface() -> Option<String> {
         // On Android, interface name is not needed — WifiManager handles it.
         Some("wlan0".to_string())
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         linux_wifi::find_wifi_interface_linux()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    {
+        None
     }
 }
 
 fn freq_to_channel(freq: u32) -> u32 {
-    if freq >= 2412 && freq <= 2484 {
+    if (2412..=2484).contains(&freq) {
         if freq == 2484 {
             14
         } else {
             (freq - 2412) / 5 + 1
         }
-    } else if freq >= 5170 && freq <= 5825 {
+    } else if (5170..=5825).contains(&freq) {
         (freq - 5000) / 5
-    } else if freq >= 5955 && freq <= 7115 {
+    } else if (5955..=7115).contains(&freq) {
         (freq - 5955) / 5 + 1
     } else {
         0

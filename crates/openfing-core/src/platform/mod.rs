@@ -72,7 +72,9 @@ pub fn get_interfaces() -> Result<Vec<NetworkInterface>> {
 
 /// Convert a CIDR prefix length to an IPv4 netmask
 fn mask_from_prefix(prefix: u8) -> IpAddr {
-    let mask = if prefix >= 32 {
+    let mask = if prefix == 0 {
+        0
+    } else if prefix >= 32 {
         u32::MAX
     } else {
         !((1u32 << (32 - prefix)) - 1)

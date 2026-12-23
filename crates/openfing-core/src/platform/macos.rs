@@ -5,7 +5,9 @@ use std::process::Command;
 
 /// Get default gateways using `netstat -rn`
 pub fn get_gateways() -> Result<HashMap<String, IpAddr>> {
-    let output = Command::new("netstat").args(["-rn", "-f", "inet"]).output()?;
+    let output = Command::new("netstat")
+        .args(["-rn", "-f", "inet"])
+        .output()?;
     let content = String::from_utf8(output.stdout)?;
     let mut gateways = HashMap::new();
 

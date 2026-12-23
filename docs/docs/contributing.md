@@ -11,8 +11,8 @@ Thank you for your interest in contributing to OpenFing! This guide will help yo
 
 OpenFing is an open-source, cross-platform network scanner built with a monorepo architecture:
 
-- **Rust workspace** -- `crates/openfing-core`, `crates/openfing-ffi`, `apps/desktop/src-tauri`
-- **Desktop app** (`apps/desktop`) -- Tauri v2 + React + TypeScript
+- **Rust workspace** -- `crates/openfing-core`, `crates/openfing-ffi`, `src-tauri`
+- **Desktop app** (`.`) -- Tauri v2 + React + TypeScript
 - **Mobile app** (`apps/mobile`) -- Flutter 3
 - **CI** -- GitHub Actions (`rust-test` -> `desktop-build` + `flutter-test`)
 - **License** -- MIT
@@ -92,7 +92,7 @@ cargo test --workspace
 Install dependencies and start the dev server:
 
 ```bash
-cd apps/desktop
+# run from repository root
 npm install
 npm run dev
 ```
@@ -117,7 +117,7 @@ cargo clippy --workspace -- -D warnings
 cargo fmt --all --check
 
 # TypeScript
-cd apps/desktop
+# run from repository root
 npx tsc --noEmit
 
 # Dart
@@ -158,7 +158,7 @@ git checkout -b feat/my-new-feature
 cargo test --workspace
 cargo clippy --workspace -- -D warnings
 cargo fmt --all --check
-cd apps/desktop && npx tsc --noEmit
+npx tsc --noEmit
 ```
 
 4. **Commit with a clear message** describing the change.
@@ -186,14 +186,14 @@ Add a new module under `crates/openfing-core/src/network/`:
 
 ### New Desktop Page
 
-1. Create a new page component in `apps/desktop/src/pages/` (e.g., `MyPage.tsx`).
-2. Register the route in `apps/desktop/src/App.tsx`.
+1. Create a new page component in `src/pages/` (e.g., `MyPage.tsx`).
+2. Register the route in `src/App.tsx`.
 
 ### New Tauri Command
 
-1. Add your command handler in `apps/desktop/src-tauri/src/commands/` (e.g., `scanner.rs`).
-2. Register the command in `apps/desktop/src-tauri/src/main.rs`.
-3. Export it from `apps/desktop/src-tauri/src/commands/mod.rs`.
+1. Add your command handler in `src-tauri/src/commands/` (e.g., `scanner.rs`).
+2. Register the command in `src-tauri/src/main.rs`.
+3. Export it from `src-tauri/src/commands/mod.rs`.
 
 ## Reporting Issues
 

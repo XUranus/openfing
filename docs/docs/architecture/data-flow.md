@@ -207,11 +207,11 @@ The `SpeedTestResult` is persisted to the `speed_tests` table, enabling historic
 
 ## RPC Flow
 
-External tools can control OpenFing over HTTP. The Axum RPC server listens on `localhost:9877` (configurable via `OPENFING_RPC_PORT` environment variable).
+External tools can control OpenFing over HTTP. The Axum RPC server listens on `localhost:9821` (configurable via `OPENFING_RPC_PORT` environment variable).
 
 <Mermaid chart={`sequenceDiagram
     participant Client as External Client<br/>(curl, script, automation)
-    participant Axum as Axum RPC Server<br/>(localhost:9877)
+    participant Axum as Axum RPC Server<br/>(localhost:9821)
     participant Handler as RPC Handler
     participant Core as openfing-core
     participant DB as SQLite Database

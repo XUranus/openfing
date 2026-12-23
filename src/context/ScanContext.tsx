@@ -53,6 +53,7 @@ interface ScanContextType extends ScanState {
   setSelectedInterface: (iface: NetworkInterface | null) => void;
   startScan: () => Promise<void>;
   scanHost: (ip: string) => Promise<Device>;
+  patchDevice: (ip: string, patch: Partial<Device>) => void;
   checkPermissions: () => Promise<void>;
   requestElevation: () => Promise<void>;
   dismissElevation: () => void;
@@ -73,6 +74,8 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   const [hasPermission, setHasPermission] = useState(true);
   const [needsElevation, setNeedsElevation] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [autoScanOnStart, setAutoScanOnStart] = useState(false);
+  const didAutoScanRef = useRef(false);
   const notifIdRef = useRef(0);
 
   const selectedRef = useRef(selectedInterface);
@@ -189,6 +192,20 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     }
   }, [selectedInterface]);
 
+  // Auto-scan on startup when enabled in settings (run once)
+  useEffect(() => {
+    invoke<{ auto_scan_on_start: boolean }>("get_settings")
+      .then((s) => setAutoScanOnStart(Boolean(s.auto_scan_on_start)))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (autoScanOnStart && !didAutoScanRef.current && selectedInterface && !scanning) {
+      didAutoScanRef.current = true;
+      startScan();
+    }
+  }, [autoScanOnStart, selectedInterface, scanning, startScan]);
+
   const scanHost = useCallback(async (ip: string): Promise<Device> => {
     if (!selectedInterface) {
       throw new Error("No network interface selected");
@@ -209,6 +226,10 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     return device;
   }, [selectedInterface]);
 
+  const patchDevice = useCallback((ip: string, patch: Partial<Device>) => {
+    setDevices((prev) => prev.map((d) => (d.ip === ip ? { ...d, ...patch } : d)));
+  }, []);
+
   const clearError = useCallback(() => setError(null), []);
 
   const dismissElevation = useCallback(() => setNeedsElevation(false), []);
@@ -223,6 +244,29 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       Notification.requestPermission();
     }
   }, []);
+
+  // Listen for tray "Scan Devices" menu events
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen("start-scan", () => {
+          startScan();
+        })
+      )
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {
+        /* Event API unavailable (e.g. tests/browser preview) */
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [startScan]);
 
   // Poll for monitor events every 30 seconds
   useEffect(() => {
@@ -277,6 +321,7 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     setSelectedInterface,
     startScan,
     scanHost,
+    patchDevice,
     checkPermissions,
     requestElevation,
     dismissElevation,
@@ -285,7 +330,7 @@ export function ScanProvider({ children }: { children: ReactNode }) {
   }), [
     devices, interfaces, selectedInterface, scanning, scanMessage, error,
     lastScanTime, hasPermission, needsElevation, notifications,
-    loadInterfaces, setSelectedInterface, startScan, scanHost,
+    loadInterfaces, setSelectedInterface, startScan, scanHost, patchDevice,
     checkPermissions, requestElevation, dismissElevation, clearError,
     dismissNotification,
   ]);

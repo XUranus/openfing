@@ -64,7 +64,7 @@ try {
 
 ### Scanner Commands (30)
 
-Located in `apps/desktop/src-tauri/src/commands/scanner.rs`.
+Located in `src-tauri/src/commands/scanner.rs`.
 
 #### Permissions
 
@@ -223,7 +223,7 @@ const history = await invoke<IspRecord[]>('get_isp_history', { limit: 10 });
 
 ### Network Commands (7)
 
-Located in `apps/desktop/src-tauri/src/commands/network.rs`.
+Located in `src-tauri/src/commands/network.rs`.
 
 | Command | Parameters | Return Type | Description |
 |---------|-----------|-------------|-------------|
@@ -268,7 +268,7 @@ await invoke('send_test_notification');
 
 ### Settings Commands (2)
 
-Located in `apps/desktop/src-tauri/src/commands/settings.rs`.
+Located in `src-tauri/src/commands/settings.rs`.
 
 | Command | Parameters | Return Type | Description |
 |---------|-----------|-------------|-------------|

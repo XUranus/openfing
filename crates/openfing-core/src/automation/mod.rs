@@ -49,10 +49,23 @@ pub enum Action {
 
 #[derive(Debug, Clone)]
 pub enum ResolvedAction {
-    Block { ip: IpAddr, mac: Option<String> },
-    Notify { message: String },
-    Webhook { url: String, event: String, message: String },
-    Log { event_type: String, ip: Option<String>, detail: String },
+    Block {
+        ip: IpAddr,
+        mac: Option<String>,
+    },
+    Notify {
+        message: String,
+    },
+    Webhook {
+        url: String,
+        event: String,
+        message: String,
+    },
+    Log {
+        event_type: String,
+        ip: Option<String>,
+        detail: String,
+    },
 }
 
 impl AutomationRule {
@@ -120,22 +133,45 @@ impl AutomationRule {
                 let start_ip = start.parse::<std::net::Ipv4Addr>();
                 let end_ip = end.parse::<std::net::Ipv4Addr>();
                 match (start_ip, end_ip) {
-                    (Ok(sv), Ok(ev)) => {
-                        device.and_then(|d| {
+                    (Ok(sv), Ok(ev)) => device
+                        .map(|d| {
                             if let std::net::IpAddr::V4(dv) = d.ip {
                                 let d_n = u32::from(dv);
-                                Some(d_n >= u32::from(sv) && d_n <= u32::from(ev))
+                                d_n >= u32::from(sv) && d_n <= u32::from(ev)
                             } else {
-                                Some(false)
+                                false
                             }
-                        }).unwrap_or(false)
-                    }
+                        })
+                        .unwrap_or(false),
                     _ => false,
                 }
             }
             Condition::NotKnownDevice => device
                 .map(|d| d.vendor.is_none() && d.hostname.is_none())
                 .unwrap_or(false),
+        }
+    }
+
+    /// Whether this rule's condition matches the given device (no trigger check).
+    pub fn condition_matches_device(&self, device: Option<&crate::model::Device>) -> bool {
+        self.enabled && self.condition_matches(device)
+    }
+
+    /// Whether a metric-based trigger (PortOpen / LatencyAbove) is satisfied.
+    pub fn metric_trigger_matches(&self, device: Option<&crate::model::Device>) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        match (&self.trigger, device) {
+            (Trigger::PortOpen { port }, Some(d)) => d.open_ports.iter().any(|p| {
+                p.number == *port
+                    && p.protocol == crate::model::Protocol::TCP
+                    && p.state == crate::model::PortState::Open
+            }),
+            (Trigger::LatencyAbove { threshold_ms }, Some(d)) => {
+                d.rtt_ms.map(|rtt| rtt >= *threshold_ms).unwrap_or(false)
+            }
+            _ => false,
         }
     }
 

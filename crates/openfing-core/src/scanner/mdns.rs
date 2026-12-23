@@ -140,16 +140,16 @@ fn resolve_apple_model(model: &str) -> String {
 
     // Mac models
     if m.starts_with("macbookair") {
-        return format!("MacBook Air ({})", model);
+        return format!("MacBook Air ({model})");
     }
     if m.starts_with("macbookpro") {
-        return format!("MacBook Pro ({})", model);
+        return format!("MacBook Pro ({model})");
     }
     if m.starts_with("imac") {
-        return format!("iMac ({})", model);
+        return format!("iMac ({model})");
     }
     if m.starts_with("macmini") {
-        return format!("Mac mini ({})", model);
+        return format!("Mac mini ({model})");
     }
 
     // Apple TV, HomePod, etc.
@@ -161,7 +161,7 @@ fn resolve_apple_model(model: &str) -> String {
     }
 
     // Fallback: return the raw model with "Apple" prefix
-    format!("Apple {}", model)
+    format!("Apple {model}")
 }
 
 /// Discover services on the local network via mDNS
@@ -221,7 +221,12 @@ pub async fn discover_services() -> Result<Vec<MdnsService>> {
                             name: info.get_fullname().to_string(),
                             service_type: st.clone(),
                             hostname: info.get_hostname().to_string(),
-                            ip: info.get_addresses().iter().next().map(|a| a.to_string()),
+                            ip: info
+                                .get_addresses()
+                                .iter()
+                                .find(|a| a.is_ipv4())
+                                .or_else(|| info.get_addresses().iter().next())
+                                .map(|a| a.to_string()),
                             port: info.get_port(),
                             properties: props,
                         });
@@ -269,60 +274,59 @@ mod tests {
 
     #[test]
     fn test_googlecast_model() {
-        let svc = make_service("_googlecast._tcp.local.", vec![
-            ("md", "Xiaomi Mi 10"),
-            ("fn", "Living Room TV"),
-            ("id", "abc123"),
-        ]);
+        let svc = make_service(
+            "_googlecast._tcp.local.",
+            vec![
+                ("md", "Xiaomi Mi 10"),
+                ("fn", "Living Room TV"),
+                ("id", "abc123"),
+            ],
+        );
         assert_eq!(extract_model_from_service(&svc).unwrap(), "Xiaomi Mi 10");
     }
 
     #[test]
     fn test_googlecast_fallback_to_fn() {
-        let svc = make_service("_googlecast._tcp.local.", vec![
-            ("fn", "Chromecast Ultra"),
-        ]);
-        assert_eq!(extract_model_from_service(&svc).unwrap(), "Chromecast Ultra");
+        let svc = make_service("_googlecast._tcp.local.", vec![("fn", "Chromecast Ultra")]);
+        assert_eq!(
+            extract_model_from_service(&svc).unwrap(),
+            "Chromecast Ultra"
+        );
     }
 
     #[test]
     fn test_airplay_model() {
-        let svc = make_service("_airplay._tcp.local.", vec![
-            ("model", "iPhone13,2"),
-            ("deviceid", "AA:BB:CC:DD:EE:FF"),
-        ]);
+        let svc = make_service(
+            "_airplay._tcp.local.",
+            vec![("model", "iPhone13,2"), ("deviceid", "AA:BB:CC:DD:EE:FF")],
+        );
         assert_eq!(extract_model_from_service(&svc).unwrap(), "iPhone 12");
     }
 
     #[test]
     fn test_airplay_am_fallback() {
-        let svc = make_service("_airplay._tcp.local.", vec![
-            ("am", "iPhone14,2"),
-        ]);
+        let svc = make_service("_airplay._tcp.local.", vec![("am", "iPhone14,2")]);
         assert_eq!(extract_model_from_service(&svc).unwrap(), "iPhone 13 Pro");
     }
 
     #[test]
     fn test_homekit_model() {
-        let svc = make_service("_homekit._tcp.local.", vec![
-            ("md", "Smart Bulb"),
-        ]);
+        let svc = make_service("_homekit._tcp.local.", vec![("md", "Smart Bulb")]);
         assert_eq!(extract_model_from_service(&svc).unwrap(), "Smart Bulb");
     }
 
     #[test]
     fn test_generic_model_key() {
-        let svc = make_service("_http._tcp.local.", vec![
-            ("model", "TP-Link Archer C7"),
-        ]);
-        assert_eq!(extract_model_from_service(&svc).unwrap(), "TP-Link Archer C7");
+        let svc = make_service("_http._tcp.local.", vec![("model", "TP-Link Archer C7")]);
+        assert_eq!(
+            extract_model_from_service(&svc).unwrap(),
+            "TP-Link Archer C7"
+        );
     }
 
     #[test]
     fn test_no_model_returns_none() {
-        let svc = make_service("_http._tcp.local.", vec![
-            ("name", "some device"),
-        ]);
+        let svc = make_service("_http._tcp.local.", vec![("name", "some device")]);
         assert_eq!(extract_model_from_service(&svc), None);
     }
 
@@ -345,6 +349,9 @@ mod tests {
 
     #[test]
     fn test_apple_model_macbook() {
-        assert_eq!(resolve_apple_model("MacBookAir10,1"), "MacBook Air (MacBookAir10,1)");
+        assert_eq!(
+            resolve_apple_model("MacBookAir10,1"),
+            "MacBook Air (MacBookAir10,1)"
+        );
     }
 }
