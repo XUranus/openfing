@@ -24,21 +24,29 @@ pub struct DnsBenchmarkReport {
     pub query_domain: String,
 }
 
-/// Well-known DNS servers to benchmark
+/// Well-known DNS servers to benchmark.
+/// Chinese DNS servers listed first so the benchmark works in mainland China
+/// even when Google/Cloudflare IPs are blocked.
 const DNS_SERVERS: &[(&str, &str)] = &[
-    ("Google", "8.8.8.8"),
-    ("Google2", "8.8.4.4"),
+    // China-accessible
+    ("AliDNS", "223.5.5.5"),
+    ("AliDNS2", "223.6.6.6"),
+    ("TencentDNS", "119.29.29.29"),
+    ("BaiduDNS", "180.76.76.76"),
+    // Global
     ("Cloudflare", "1.1.1.1"),
     ("Cloudflare2", "1.0.0.1"),
-    ("OpenDNS", "208.67.222.222"),
+    ("Google", "8.8.8.8"),
+    ("Google2", "8.8.4.4"),
     ("Quad9", "9.9.9.9"),
+    ("OpenDNS", "208.67.222.222"),
     ("AdGuard", "94.140.14.14"),
 ];
 
 /// Run a DNS benchmark against multiple well-known servers.
-/// Queries `domain` (default: "google.com") 3 times per server.
+/// Queries `domain` (default: "baidu.com") 3 times per server.
 pub async fn run_dns_benchmark(domain: Option<&str>) -> Result<DnsBenchmarkReport> {
-    let query_domain = domain.unwrap_or("google.com").to_string();
+    let query_domain = domain.unwrap_or("baidu.com").to_string();
     let samples = 3;
 
     info!("Starting DNS benchmark for '{}'", query_domain);
@@ -145,7 +153,13 @@ async fn dns_query_time(server: IpAddr, domain: &str, timeout_ms: u64) -> Result
 /// Build a minimal DNS A-record query packet.
 /// Returns (packet_bytes, transaction_id) for response validation.
 fn build_dns_query(domain: &str) -> (Vec<u8>, u16) {
-    let txn_id: u16 = 0x1234;
+    let txn_id: u16 = {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .subsec_nanos() as u16
+    };
     let mut pkt = Vec::with_capacity(512);
 
     // Transaction ID
@@ -180,9 +194,9 @@ mod tests {
 
     #[test]
     fn test_build_dns_query() {
-        let pkt = build_dns_query("google.com");
-        // Header: 12 bytes
-        assert_eq!(pkt[0..2], [0x12, 0x34]);
+        let (pkt, txn_id) = build_dns_query("google.com");
+        // Header: 12 bytes; first 2 bytes are the transaction ID
+        assert_eq!(pkt[0..2], txn_id.to_be_bytes());
         // QNAME: google (6) + com (3) + root (1) = 10 bytes after header
         assert_eq!(pkt[12], 6); // "google" length
         assert_eq!(pkt[18], 3); // "com" length

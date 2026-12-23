@@ -1,6 +1,9 @@
-use lettre::AsyncTransport;
+use lettre::Transport;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use tracing::{info, warn};
+
+static HTTP_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
 
 /// Email notification configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,12 +59,12 @@ pub struct NotificationConfig {
 }
 
 /// Send an email notification via SMTP
-pub fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyhow::Result<()> {
+pub async fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyhow::Result<()> {
     if !config.enabled {
         return Ok(());
     }
 
-    // Build SMTP connection
+    // Build SMTP message
     let builder = lettre::Message::builder()
         .from(config.from_address.parse()?)
         .to(config.to_address.parse()?)
@@ -74,27 +77,29 @@ pub fn send_email(config: &EmailConfig, subject: &str, body: &str) -> anyhow::Re
         config.smtp_password.clone(),
     );
 
-    let smtp_server = &config.smtp_server;
+    let smtp_server = config.smtp_server.clone();
     let smtp_port = config.smtp_port;
+    let use_tls = config.use_tls;
+    let subject = subject.to_string();
 
-    if config.use_tls {
-        let transport = lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::starttls_relay(smtp_server)?
-            .port(smtp_port)
-            .credentials(credentials)
-            .build();
-
-        // Block on async send
-        let rt = tokio::runtime::Runtime::new()?;
-        rt.block_on(transport.send(message))?;
-    } else {
-        let transport = lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::builder_dangerous(smtp_server)
-            .port(smtp_port)
-            .credentials(credentials)
-            .build();
-
-        let rt = tokio::runtime::Runtime::new()?;
-        rt.block_on(transport.send(message))?;
-    }
+    // Run the blocking SMTP send on a dedicated thread via spawn_blocking
+    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        if use_tls {
+            let transport = lettre::transport::smtp::SmtpTransport::starttls_relay(&smtp_server)?
+                .port(smtp_port)
+                .credentials(credentials)
+                .build();
+            transport.send(&message)?;
+        } else {
+            let transport = lettre::transport::smtp::SmtpTransport::builder_dangerous(&smtp_server)
+                .port(smtp_port)
+                .credentials(credentials)
+                .build();
+            transport.send(&message)?;
+        }
+        Ok(())
+    })
+    .await??;
 
     info!("Email notification sent: {}", subject);
     Ok(())
@@ -106,7 +111,7 @@ pub async fn send_webhook(config: &WebhookConfig, event_type: &str, message: &st
         return Ok(());
     }
 
-    let client = reqwest::Client::new();
+    let client = &*HTTP_CLIENT;
     let payload = serde_json::json!({
         "event": event_type,
         "message": message,
@@ -127,10 +132,11 @@ pub async fn send_webhook(config: &WebhookConfig, event_type: &str, message: &st
 
     let resp = req.send().await?;
     if !resp.status().is_success() {
-        warn!("Webhook returned status: {}", resp.status());
-    } else {
-        info!("Webhook notification sent: {}", event_type);
+        let status = resp.status();
+        warn!("Webhook returned status: {}", status);
+        return Err(anyhow::anyhow!("Webhook returned HTTP {}", status));
     }
 
+    info!("Webhook notification sent: {}", event_type);
     Ok(())
 }

@@ -142,7 +142,7 @@ pub fn guess_service(port: u16) -> Option<String> {
         1433 => "ms-sql-s",
         1723 => "pptp",
         2049 => "nfs",
-        3000 => "ppp",
+        3000 => "dev-server",
         3306 => "mysql",
         3389 => "ms-wbt-server",
         5432 => "postgresql",

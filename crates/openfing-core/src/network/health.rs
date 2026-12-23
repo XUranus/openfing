@@ -116,9 +116,11 @@ pub async fn run_health_check(gateway_ip: Option<IpAddr>) -> NetworkHealthReport
 /// Measure internet quality (latency, jitter, packet loss) by pinging multiple servers
 async fn measure_internet_quality() -> Option<(f64, f64, f64)> {
     let targets = [
-        IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8)),      // Google
-        IpAddr::V4(std::net::Ipv4Addr::new(1, 1, 1, 1)),      // Cloudflare
-        IpAddr::V4(std::net::Ipv4Addr::new(208, 67, 222, 222)), // OpenDNS
+        IpAddr::V4(std::net::Ipv4Addr::new(223, 5, 5, 5)),     // AliDNS (China)
+        IpAddr::V4(std::net::Ipv4Addr::new(119, 29, 29, 29)),  // Tencent DNS (China)
+        IpAddr::V4(std::net::Ipv4Addr::new(1, 1, 1, 1)),       // Cloudflare (Global)
+        IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8)),       // Google (Global)
+        IpAddr::V4(std::net::Ipv4Addr::new(208, 67, 222, 222)), // OpenDNS (Global)
     ];
 
     let mut latencies = Vec::new();
@@ -156,7 +158,7 @@ async fn check_dns_leak() -> anyhow::Result<(bool, f64)> {
     // Measure DNS latency by resolving a known domain
     let start = Instant::now();
     let resolver = trust_dns_resolver::AsyncResolver::tokio_from_system_conf()?;
-    let _ = resolver.lookup_ip("google.com").await;
+    let _ = resolver.lookup_ip("baidu.com").await.or(resolver.lookup_ip("google.com").await);
     let latency = start.elapsed().as_secs_f64() * 1000.0;
 
     // For leak detection: check if DNS server is from a different network

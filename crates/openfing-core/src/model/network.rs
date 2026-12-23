@@ -1,6 +1,53 @@
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr};
 
+/// Type of network interface, detected from name patterns
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceType {
+    Wifi,
+    Ethernet,
+    Loopback,
+    Vmware,
+    VirtualBox,
+    Bridge,
+    Tunnel,
+    Cellular,
+    Docker,
+    Wireguard,
+    Unknown,
+}
+
+impl InterfaceType {
+    /// Detect interface type from its name
+    pub fn from_name(name: &str) -> Self {
+        let lower = name.to_lowercase();
+        if lower == "lo" || lower.starts_with("lo") {
+            Self::Loopback
+        } else if lower.starts_with("wl") || lower.starts_with("ath") || lower.starts_with("ra") {
+            Self::Wifi
+        } else if lower.starts_with("vmnet") {
+            Self::Vmware
+        } else if lower.starts_with("vboxnet") || lower.starts_with("veth") {
+            Self::VirtualBox
+        } else if lower.starts_with("br") || lower.starts_with("bridge") {
+            Self::Bridge
+        } else if lower.starts_with("tun") || lower.starts_with("tap") {
+            Self::Tunnel
+        } else if lower.starts_with("wg") || lower.starts_with("wireguard") {
+            Self::Wireguard
+        } else if lower.starts_with("docker") || lower.starts_with("br-") {
+            Self::Docker
+        } else if lower.starts_with("rmnet") || lower.starts_with("ccmni") || lower.starts_with("pdp_ip") {
+            Self::Cellular
+        } else if lower.starts_with("eth") || lower.starts_with("en") || lower.starts_with("em") {
+            Self::Ethernet
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
 /// Information about a network interface
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NetworkInterface {
@@ -11,6 +58,7 @@ pub struct NetworkInterface {
     pub mac: Option<String>,
     pub is_up: bool,
     pub is_loopback: bool,
+    pub iface_type: InterfaceType,
 }
 
 impl NetworkInterface {

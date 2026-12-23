@@ -1,0 +1,404 @@
+import React from "react";
+import {
+  Router, Monitor, Smartphone, Tv, Printer, Camera, Gamepad2,
+  Server, Cpu, HelpCircle, Tablet,
+  Wifi, MonitorSmartphone, Globe, Network, Cable, Radio,
+  Watch, Speaker, HardDrive,
+} from "lucide-react";
+import type { InterfaceType } from "../types";
+
+/* ───────────────────────── Device Type Icon ───────────────────────── */
+
+interface IconProps {
+  type: string;
+  size?: number;
+  className?: string;
+}
+
+export function DeviceTypeIcon({ type, size = 16, className }: IconProps) {
+  const t = type.toLowerCase();
+  const props = { size, className };
+  switch (t) {
+    case "router":
+    case "networkdevice":
+    case "network device":
+    case "network_device":
+      return <Router {...props} />;
+    case "desktop":
+    case "laptop":
+      return <Monitor {...props} />;
+    case "smartphone":
+      return <Smartphone {...props} />;
+    case "tablet":
+      return <Tablet {...props} />;
+    case "smarttv":
+    case "smart tv":
+    case "smart_tv":
+      return <Tv {...props} />;
+    case "printer":
+      return <Printer {...props} />;
+    case "camera":
+      return <Camera {...props} />;
+    case "gameconsole":
+    case "game console":
+    case "game_console":
+      return <Gamepad2 {...props} />;
+    case "server":
+      return <Server {...props} />;
+    case "iot":
+    case "iot device":
+      return <Cpu {...props} />;
+    case "wearable":
+      return <Watch {...props} />;
+    case "speaker":
+      return <Speaker {...props} />;
+    case "nas":
+      return <HardDrive {...props} />;
+    default:
+      return <HelpCircle {...props} />;
+  }
+}
+
+/* ───────────────────────── Vendor Logo ───────────────────────── */
+
+interface VendorLogoProps {
+  vendor: string;
+  size?: number;
+  className?: string;
+}
+
+function normalizeVendor(vendor: string): string {
+  const v = vendor.toLowerCase();
+  if (v.includes("apple")) return "apple";
+  if (v.includes("samsung")) return "samsung";
+  if (v.includes("xiaomi") || v.includes("redmi") || v.includes("poco")) return "xiaomi";
+  if (v.includes("huawei")) return "huawei";
+  if (v.includes("google")) return "google";
+  if (v.includes("microsoft")) return "microsoft";
+  if (v.includes("sony")) return "sony";
+  if (v.includes("lg ")) return "lg";
+  if (v.includes("tp-link")) return "tplink";
+  if (v.includes("d-link")) return "dlink";
+  if (v.includes("cisco")) return "cisco";
+  if (v.includes("netgear")) return "netgear";
+  if (v.includes("ubiquiti")) return "ubiquiti";
+  if (v.includes("asus")) return "asus";
+  if (v.includes("lenovo")) return "lenovo";
+  if (v.includes("dell")) return "dell";
+  if (v.includes("hewlett") || v.includes("hp ")) return "hp";
+  if (v.includes("intel")) return "intel";
+  if (v.includes("oneplus")) return "oneplus";
+  if (v.includes("oppo")) return "oppo";
+  if (v.includes("vivo")) return "vivo";
+  if (v.includes("realme")) return "realme";
+  if (v.includes("nothing")) return "nothing";
+  if (v.includes("honor")) return "honor";
+  if (v.includes("motorola")) return "motorola";
+  if (v.includes("nokia")) return "nokia";
+  if (v.includes("raspberry")) return "raspberry";
+  if (v.includes("amazon")) return "amazon";
+  if (v.includes("nintendo")) return "nintendo";
+  return "";
+}
+
+/** Simple monochrome SVG brand marks — 20×20, currentColor */
+const VENDOR_SVGS: Record<string, React.FC<{ size: number }>> = {
+  apple: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M15.5 17.2c-.7 1-1.5 2-2.6 2s-1.6-.6-2.9-.6c-1.4 0-1.8.6-2.9.6s-1.7-.9-2.5-1.9C3 15.2 2.5 12.6 3.5 10.6c.7-1.4 2-2.3 3.4-2.3 1.3 0 2.1.7 3.1.7.9 0 1.5-.7 3-.7 1.2 0 2.4.7 3.1 1.9-2.7 1.5-2.3 5.2.4 6.8zM12 3.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.6 1.3-.5.6-1 1.6-.8 2.6 1 .1 2-.5 2.5-1.2z"/>
+    </svg>
+  ),
+  samsung: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <ellipse cx="10" cy="10" rx="9" ry="6" fill="none" stroke="currentColor" strokeWidth="1.5"/>
+      <text x="10" y="12.5" textAnchor="middle" fontSize="7" fontWeight="bold" fill="currentColor">S</text>
+    </svg>
+  ),
+  xiaomi: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="2" y="2" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+      <text x="10" y="13.5" textAnchor="middle" fontSize="9" fontWeight="bold" fill="currentColor">MI</text>
+    </svg>
+  ),
+  huawei: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M10 3c-2 0-3.5 1.2-4 3-.3 1.2.2 2.5 1 3.3L10 12l3-2.7c.8-.8 1.3-2.1 1-3.3-.5-1.8-2-3-4-3z"/>
+      <circle cx="10" cy="10" r="1.5"/>
+      <path d="M5.5 12c-1.5.8-2 2.5-1.5 4 .5 1.5 2 2.5 3.5 2.3L10 17l2.5 1.3c1.5.2 3-.8 3.5-2.3.5-1.5 0-3.2-1.5-4L10 15.5l-4.5-3.5z"/>
+    </svg>
+  ),
+  google: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M10 4c2.2 0 3.8.9 4.7 1.7l-1.9 1.9C12.2 7.1 11.2 6.7 10 6.7c-2.4 0-4.4 2-4.4 4.4s2 4.4 4.4 4.4c2.8 0 3.8-2 3.9-3H10v-2.5h6.5c.1.7.2 1.4.2 2.1 0 4.5-3 7.2-6.7 7.2C6 19.3 3 16.3 3 11.1S6 3 10 3z"/>
+    </svg>
+  ),
+  microsoft: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="2" y="2" width="7.5" height="7.5" rx="1"/>
+      <rect x="10.5" y="2" width="7.5" height="7.5" rx="1"/>
+      <rect x="2" y="10.5" width="7.5" height="7.5" rx="1"/>
+      <rect x="10.5" y="10.5" width="7.5" height="7.5" rx="1"/>
+    </svg>
+  ),
+  sony: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="14" textAnchor="middle" fontSize="11" fontWeight="bold" fontStyle="italic" fill="currentColor">S</text>
+    </svg>
+  ),
+  lg: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+      <text x="10" y="13" textAnchor="middle" fontSize="8" fontWeight="bold" fill="currentColor">LG</text>
+    </svg>
+  ),
+  tplink: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M3 10h4l1-4h4l1 4h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+      <circle cx="10" cy="10" r="2"/>
+    </svg>
+  ),
+  dlink: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="13.5" textAnchor="middle" fontSize="10" fontWeight="bold" fill="currentColor">D</text>
+      <path d="M14 5.5a4 4 0 010 9" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+    </svg>
+  ),
+  cisco: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="3" y="6" width="3" height="10" rx="0.5"/>
+      <rect x="8.5" y="4" width="3" height="12" rx="0.5"/>
+      <rect x="14" y="7" width="3" height="9" rx="0.5"/>
+    </svg>
+  ),
+  netgear: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="13.5" textAnchor="middle" fontSize="9" fontWeight="bold" fill="currentColor">N</text>
+      <path d="M4 16h12" stroke="currentColor" strokeWidth="1.5"/>
+    </svg>
+  ),
+  ubiquiti: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+      <text x="10" y="13.5" textAnchor="middle" fontSize="10" fontWeight="bold" fill="currentColor">U</text>
+    </svg>
+  ),
+  asus: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="13" textAnchor="middle" fontSize="8" fontWeight="bold" fill="currentColor">ASUS</text>
+    </svg>
+  ),
+  lenovo: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="2" y="7" width="16" height="6" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <text x="10" y="12" textAnchor="middle" fontSize="5.5" fontWeight="bold" fill="currentColor">LENOVO</text>
+    </svg>
+  ),
+  dell: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <text x="10" y="13" textAnchor="middle" fontSize="9" fontWeight="bold" fill="currentColor">E</text>
+      <line x1="15" y1="5" x2="18" y2="5" stroke="currentColor" strokeWidth="1.3"/>
+    </svg>
+  ),
+  hp: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <text x="10" y="13" textAnchor="middle" fontSize="8" fontWeight="bold" fill="currentColor">hp</text>
+    </svg>
+  ),
+  intel: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="9" textAnchor="middle" fontSize="5" fontWeight="bold" fill="currentColor">intel</text>
+      <line x1="3" y1="11.5" x2="17" y2="11.5" stroke="currentColor" strokeWidth="0.8"/>
+      <text x="10" y="16" textAnchor="middle" fontSize="4" fill="currentColor">CORE</text>
+    </svg>
+  ),
+  oneplus: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <text x="8" y="14" textAnchor="middle" fontSize="11" fontWeight="bold" fill="currentColor">1</text>
+      <text x="14" y="12" textAnchor="middle" fontSize="8" fontWeight="bold" fill="currentColor">+</text>
+    </svg>
+  ),
+  oppo: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="13.5" textAnchor="middle" fontSize="10" fontWeight="bold" fill="currentColor">O</text>
+    </svg>
+  ),
+  vivo: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="14" textAnchor="middle" fontSize="11" fontWeight="bold" fill="currentColor">V</text>
+    </svg>
+  ),
+  realme: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <text x="10" y="13.5" textAnchor="middle" fontSize="9" fontWeight="bold" fill="currentColor">R</text>
+    </svg>
+  ),
+  nothing: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="6" r="2"/>
+      <rect x="8.5" y="10" width="3" height="6" rx="1.5"/>
+    </svg>
+  ),
+  honor: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="14" textAnchor="middle" fontSize="11" fontWeight="bold" fill="currentColor">H</text>
+    </svg>
+  ),
+  motorola: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M4 15L10 4l6 11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+      <line x1="7" y1="10" x2="13" y2="10" stroke="currentColor" strokeWidth="1.5"/>
+    </svg>
+  ),
+  nokia: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <text x="10" y="14" textAnchor="middle" fontSize="8" fontWeight="bold" fill="currentColor">NOKIA</text>
+    </svg>
+  ),
+  raspberry: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M10 3c-1.5 0-3 1-3.5 2.5C6 6.5 5.5 8 6 9.5c.5 1.5 1.5 2.5 2.5 3.3-.5.5-.8 1.2-.8 2 0 1.5 1 2.7 2.3 2.7s2.3-1.2 2.3-2.7c0-.8-.3-1.5-.8-2 1-.8 2-1.8 2.5-3.3.5-1.5 0-3-.5-4C13 4 11.5 3 10 3z"/>
+      <circle cx="8" cy="7" r="0.8"/>
+      <circle cx="12" cy="7" r="0.8"/>
+    </svg>
+  ),
+  amazon: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M4 11c3 2 6 3 9 3 1.5 0 2.5-.3 3-.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+      <path d="M14 13.5l2 2-2 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+      <text x="10" y="8" textAnchor="middle" fontSize="5.5" fill="currentColor">amazon</text>
+    </svg>
+  ),
+  nintendo: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="2" y="5" width="6.5" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <rect x="11.5" y="5" width="6.5" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3"/>
+      <circle cx="5.25" cy="9" r="1"/>
+      <circle cx="14.75" cy="11" r="1"/>
+    </svg>
+  ),
+};
+
+/** Fallback: first letter in a colored circle */
+function VendorFallback({ vendor, size }: { vendor: string; size: number }) {
+  const letter = vendor.charAt(0).toUpperCase() || "?";
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <circle cx="10" cy="10" r="9" fill="currentColor" opacity="0.15"/>
+      <text x="10" y="14" textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">{letter}</text>
+    </svg>
+  );
+}
+
+export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
+  if (!vendor) return null;
+  const key = normalizeVendor(vendor);
+  const Svg = key ? VENDOR_SVGS[key] : null;
+  return (
+    <span className={`vendor-logo ${className || ""}`} title={vendor} style={{ display: "inline-flex", alignItems: "center" }}>
+      {Svg ? <Svg size={size} /> : <VendorFallback vendor={vendor} size={size} />}
+    </span>
+  );
+}
+
+/* ───────────────────────── OS Icon ───────────────────────── */
+
+interface OsIconProps {
+  os: string;
+  size?: number;
+  className?: string;
+}
+
+function normalizeOs(os: string): string {
+  const o = os.toLowerCase();
+  if (o.includes("windows") || o.includes("win")) return "windows";
+  if (o.includes("mac") || o.includes("darwin") || o.includes("osx")) return "macos";
+  if (o.includes("android")) return "android";
+  if (o.includes("ios") || o.includes("iphone") || o.includes("ipad")) return "ios";
+  if (o.includes("linux") || o.includes("ubuntu") || o.includes("debian")) return "linux";
+  return "";
+}
+
+const OS_SVGS: Record<string, React.FC<{ size: number }>> = {
+  windows: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M2 4.5l7-1v7.5H2V4.5zm8-1.2l8-1.3v9H10V3.3zM18 11H10v7.5l8-1.1V11zM2 11h7v7.5l-7-1V11z"/>
+    </svg>
+  ),
+  macos: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M15.5 17.2c-.7 1-1.5 2-2.6 2s-1.6-.6-2.9-.6c-1.4 0-1.8.6-2.9.6s-1.7-.9-2.5-1.9C3 15.2 2.5 12.6 3.5 10.6c.7-1.4 2-2.3 3.4-2.3 1.3 0 2.1.7 3.1.7.9 0 1.5-.7 3-.7 1.2 0 2.4.7 3.1 1.9-2.7 1.5-2.3 5.2.4 6.8zM12 3.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.6 1.3-.5.6-1 1.6-.8 2.6 1 .1 2-.5 2.5-1.2z"/>
+    </svg>
+  ),
+  linux: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <ellipse cx="10" cy="12" rx="5.5" ry="6" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+      <circle cx="8.5" cy="9" r="1"/>
+      <circle cx="11.5" cy="9" r="1"/>
+      <ellipse cx="10" cy="11.5" rx="2" ry="1.2" fill="none" stroke="currentColor" strokeWidth="0.8"/>
+      <path d="M10 2c-1 0-2 1-2 2.5S9 7 10 8c1-1 2-2 2-3.5S11 2 10 2z"/>
+    </svg>
+  ),
+  android: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <rect x="5" y="9" width="10" height="8" rx="2"/>
+      <rect x="6" y="5" width="8" height="5" rx="1.5"/>
+      <circle cx="8" cy="7" r="0.8"/>
+      <circle cx="12" cy="7" r="0.8"/>
+      <path d="M4 9l-1.5-3M16 9l1.5-3"/>
+      <rect x="7" y="2" width="1.5" height="3" rx="0.75"/>
+      <rect x="11.5" y="2" width="1.5" height="3" rx="0.75"/>
+    </svg>
+  ),
+  ios: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
+      <path d="M15.5 17.2c-.7 1-1.5 2-2.6 2s-1.6-.6-2.9-.6c-1.4 0-1.8.6-2.9.6s-1.7-.9-2.5-1.9C3 15.2 2.5 12.6 3.5 10.6c.7-1.4 2-2.3 3.4-2.3 1.3 0 2.1.7 3.1.7.9 0 1.5-.7 3-.7 1.2 0 2.4.7 3.1 1.9-2.7 1.5-2.3 5.2.4 6.8zM12 3.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.6 1.3-.5.6-1 1.6-.8 2.6 1 .1 2-.5 2.5-1.2z"/>
+    </svg>
+  ),
+};
+
+export function OsIcon({ os, size = 16, className }: OsIconProps) {
+  if (!os) return null;
+  const key = normalizeOs(os);
+  const Svg = key ? OS_SVGS[key] : null;
+  if (!Svg) return null;
+  return (
+    <span className={`os-icon ${className || ""}`} title={os} style={{ display: "inline-flex", alignItems: "center" }}>
+      <Svg size={size} />
+    </span>
+  );
+}
+
+/* ───────────────────── Interface Type Icon ───────────────────── */
+
+
+const IFACE_TYPE_CONFIG: Record<InterfaceType, { icon: React.ElementType; color: string; label: string }> = {
+  wifi:        { icon: Wifi,              color: "#22c55e", label: "Wi-Fi" },
+  ethernet:    { icon: Cable,             color: "#3b82f6", label: "Ethernet" },
+  loopback:    { icon: MonitorSmartphone, color: "#6b7280", label: "Loopback" },
+  vmware:      { icon: Globe,             color: "#f97316", label: "VMware" },
+  virtual_box: { icon: Globe,             color: "#8b5cf6", label: "VirtualBox" },
+  bridge:      { icon: Network,           color: "#06b6d4", label: "Bridge" },
+  tunnel:      { icon: Radio,             color: "#a855f7", label: "Tunnel" },
+  cellular:    { icon: Smartphone,        color: "#ec4899", label: "Cellular" },
+  docker:      { icon: Network,           color: "#0ea5e9", label: "Docker" },
+  wireguard:   { icon: Radio,             color: "#8b5cf6", label: "WireGuard" },
+  unknown:     { icon: HelpCircle,        color: "#6b7280", label: "Unknown" },
+};
+
+export function InterfaceTypeIcon({ ifaceType, size = 16, className }: { ifaceType: InterfaceType; size?: number; className?: string }) {
+  const config = IFACE_TYPE_CONFIG[ifaceType] || IFACE_TYPE_CONFIG.unknown;
+  const IconComp = config.icon;
+  return (
+    <span
+      className={`iface-type-icon ${className || ""}`}
+      title={config.label}
+      style={{ display: "inline-flex", alignItems: "center", color: config.color }}
+    >
+      <IconComp size={size} />
+    </span>
+  );
+}

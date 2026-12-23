@@ -2,8 +2,7 @@
 resolver = "2"
 members = [
     "crates/openfing-core",
-    "crates/openfing-ffi",
-    "apps/desktop/src-tauri",
+    "src-tauri",
 ]
 
 [workspace.package]
@@ -21,6 +20,5 @@ anyhow = "1"
 thiserror = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-axum = "0.7"
 reqwest = { version = "0.12", features = ["rustls-tls"], default-features = false }
 libc = "0.2"

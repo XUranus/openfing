@@ -175,22 +175,11 @@ mod tests {
     use std::net::Ipv4Addr;
 
     fn make_device(ip: &str, mac: Option<&str>, vendor: Option<&str>) -> Device {
-        Device {
-            ip: IpAddr::V4(ip.parse::<Ipv4Addr>().unwrap()),
-            mac: mac.map(|s| MacAddress::new(s)),
-            hostname: None,
-            vendor: vendor.map(|s| s.to_string()),
-            device_type: DeviceType::Unknown,
-            os_guess: None,
-            open_ports: vec![],
-            services: vec![],
-            status: DeviceStatus::Online,
-            first_seen: std::time::SystemTime::now(),
-            last_seen: std::time::SystemTime::now(),
-            rtt_ms: None,
-            is_gateway: false,
-            is_local: false,
-        }
+        let mut device = Device::new(IpAddr::V4(ip.parse::<Ipv4Addr>().unwrap()));
+        device.mac = mac.map(|s| MacAddress::new(s));
+        device.vendor = vendor.map(|s| s.to_string());
+        device.status = DeviceStatus::Online;
+        device
     }
 
     #[test]

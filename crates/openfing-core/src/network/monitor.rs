@@ -1,7 +1,7 @@
 use crate::model::Device;
+use crate::utils::now_epoch;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::info;
 
 /// Network monitoring event
@@ -77,13 +77,6 @@ impl MonitorEvent {
     }
 }
 
-fn now_epoch() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 /// Network monitor that continuously watches for changes
 pub struct NetworkMonitor {
     devices: Vec<Device>,
@@ -98,6 +91,13 @@ impl NetworkMonitor {
             new_devices: Vec::new(),
             internet_was_up: true,
         }
+    }
+
+    /// Seed the monitor with known devices (e.g., from the database).
+    /// This prevents the first `update()` call from generating a "NewDevice"
+    /// event for every device on the network.
+    pub fn seed(&mut self, devices: Vec<Device>) {
+        self.devices = devices;
     }
 
     /// Update the device list and return any events

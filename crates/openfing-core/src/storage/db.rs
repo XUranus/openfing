@@ -48,6 +48,14 @@ impl Database {
                 rtt_ms REAL,
                 is_gateway INTEGER NOT NULL DEFAULT 0,
                 is_local INTEGER NOT NULL DEFAULT 0,
+                netbios_name TEXT,
+                snmp_sys_descr TEXT,
+                upnp_friendly_name TEXT,
+                upnp_model_name TEXT,
+                upnp_device_type TEXT,
+                http_server TEXT,
+                http_title TEXT,
+                device_model TEXT,
                 UNIQUE(ip)
             );
 
@@ -126,6 +134,16 @@ impl Database {
                 server TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS automation_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                trigger_json TEXT NOT NULL,
+                condition_json TEXT NOT NULL,
+                action_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_devices_ip ON devices(ip);
             CREATE INDEX IF NOT EXISTS idx_devices_mac ON devices(mac);
             CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen);
@@ -135,8 +153,30 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_presence_ip ON presence_events(device_ip);
             CREATE INDEX IF NOT EXISTS idx_schedule_ip ON schedule_rules(device_ip);
             CREATE INDEX IF NOT EXISTS idx_isp_timestamp ON isp_records(timestamp);
+
+            CREATE TABLE IF NOT EXISTS bandwidth_samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_ip TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
+                rx_bytes_per_sec REAL NOT NULL,
+                tx_bytes_per_sec REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_bandwidth_ip ON bandwidth_samples(device_ip);
             ",
         )?;
+
+        // Migration: add probe columns for existing databases that predate them
+        let migration_cols = [
+            "netbios_name", "snmp_sys_descr", "upnp_friendly_name",
+            "upnp_model_name", "upnp_device_type", "http_server",
+            "http_title", "device_model", "custom_name", "notes",
+        ];
+        for col in migration_cols {
+            let sql = format!("ALTER TABLE devices ADD COLUMN {} TEXT", col);
+            // Ignore "duplicate column" errors — the column already exists
+            let _ = self.conn.execute(&sql, []);
+        }
+
         Ok(())
     }
 
@@ -152,8 +192,12 @@ impl Database {
         self.conn.execute(
             "
             INSERT INTO devices (ip, mac, hostname, vendor, device_type, os_guess, status,
-                                 first_seen, last_seen, rtt_ms, is_gateway, is_local)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                                 first_seen, last_seen, rtt_ms, is_gateway, is_local,
+                                 netbios_name, snmp_sys_descr, upnp_friendly_name,
+                                 upnp_model_name, upnp_device_type, http_server,
+                                 http_title, device_model)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                    ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
             ON CONFLICT(ip) DO UPDATE SET
                 mac = COALESCE(excluded.mac, mac),
                 hostname = COALESCE(excluded.hostname, hostname),
@@ -163,7 +207,15 @@ impl Database {
                 status = excluded.status,
                 last_seen = excluded.last_seen,
                 rtt_ms = COALESCE(excluded.rtt_ms, rtt_ms),
-                is_gateway = excluded.is_gateway
+                is_gateway = excluded.is_gateway,
+                netbios_name = COALESCE(excluded.netbios_name, netbios_name),
+                snmp_sys_descr = COALESCE(excluded.snmp_sys_descr, snmp_sys_descr),
+                upnp_friendly_name = COALESCE(excluded.upnp_friendly_name, upnp_friendly_name),
+                upnp_model_name = COALESCE(excluded.upnp_model_name, upnp_model_name),
+                upnp_device_type = COALESCE(excluded.upnp_device_type, upnp_device_type),
+                http_server = COALESCE(excluded.http_server, http_server),
+                http_title = COALESCE(excluded.http_title, http_title),
+                device_model = COALESCE(excluded.device_model, device_model)
             ",
             params![
                 ip_str,
@@ -178,6 +230,14 @@ impl Database {
                 device.rtt_ms,
                 device.is_gateway as i32,
                 device.is_local as i32,
+                device.netbios_name,
+                device.snmp_sys_descr,
+                device.upnp_friendly_name,
+                device.upnp_model_name,
+                device.upnp_device_type,
+                device.http_server,
+                device.http_title,
+                device.device_model,
             ],
         )?;
 
@@ -223,11 +283,23 @@ impl Database {
         Ok(())
     }
 
+    /// Update user-editable fields (custom name and notes) for a device.
+    pub fn update_device_custom_fields(&self, ip: &str, custom_name: Option<&str>, notes: Option<&str>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE devices SET custom_name = ?1, notes = ?2 WHERE ip = ?3",
+            params![custom_name, notes, ip],
+        )?;
+        Ok(())
+    }
+
     /// Get all known devices with their ports
     pub fn get_all_devices(&self) -> Result<Vec<Device>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, ip, mac, hostname, vendor, device_type, os_guess, status,
-                    first_seen, last_seen, rtt_ms, is_gateway, is_local
+                    first_seen, last_seen, rtt_ms, is_gateway, is_local,
+                    netbios_name, snmp_sys_descr, upnp_friendly_name,
+                    upnp_model_name, upnp_device_type, http_server,
+                    http_title, device_model, custom_name, notes
              FROM devices ORDER BY last_seen DESC",
         )?;
 
@@ -258,6 +330,16 @@ impl Database {
                     rtt_ms: row.get(10)?,
                     is_gateway: row.get::<_, i32>(11)? != 0,
                     is_local: row.get::<_, i32>(12)? != 0,
+                    netbios_name: row.get(13)?,
+                    snmp_sys_descr: row.get(14)?,
+                    upnp_friendly_name: row.get(15)?,
+                    upnp_model_name: row.get(16)?,
+                    upnp_device_type: row.get(17)?,
+                    http_server: row.get(18)?,
+                    http_title: row.get(19)?,
+                    device_model: row.get(20)?,
+                    custom_name: row.get(21)?,
+                    notes: row.get(22)?,
                 },
             ))
         })?;
@@ -303,10 +385,7 @@ impl Database {
 
     /// Record a scan in history
     pub fn record_scan(&self, device_count: usize, duration_ms: u64) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
 
         self.conn.execute(
             "INSERT INTO scan_history (timestamp, device_count, duration_ms) VALUES (?1, ?2, ?3)",
@@ -336,10 +415,7 @@ impl Database {
     // ── Events (Timeline) ─────────────────────────────────
 
     pub fn record_event(&self, event_type: &str, ip: Option<&str>, detail: Option<&str>) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO events (timestamp, event_type, ip, detail) VALUES (?1, ?2, ?3, ?4)",
             params![now, event_type, ip, detail],
@@ -379,13 +455,63 @@ impl Database {
         Ok(entries)
     }
 
+    /// Get internet outage history by pairing internet_down/internet_up events
+    pub fn get_outage_history(&self, limit: usize) -> Result<Vec<OutageRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT timestamp, event_type FROM events WHERE event_type IN ('internet_down', 'internet_up') ORDER BY id DESC LIMIT ?1"
+        )?;
+        let rows: Vec<(u64, String)> = stmt.query_map(params![limit as i64 * 2], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?.collect::<Result<Vec<_>, _>>()?;
+
+        let mut outages = Vec::new();
+        let mut pending_down: Option<u64> = None;
+
+        // Events are in reverse chronological order; pair down→up
+        for (ts, etype) in rows.into_iter().rev() {
+            match etype.as_str() {
+                "internet_down" => {
+                    if pending_down.is_some() {
+                        // Previous down was never resolved
+                        outages.push(OutageRecord {
+                            down_timestamp: pending_down.take().unwrap(),
+                            up_timestamp: None,
+                            duration_secs: None,
+                        });
+                    }
+                    pending_down = Some(ts);
+                }
+                "internet_up" => {
+                    if let Some(down_ts) = pending_down.take() {
+                        let duration = ts.saturating_sub(down_ts);
+                        outages.push(OutageRecord {
+                            down_timestamp: down_ts,
+                            up_timestamp: Some(ts),
+                            duration_secs: Some(duration),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        // If there's a pending unresolved down
+        if let Some(down_ts) = pending_down {
+            outages.push(OutageRecord {
+                down_timestamp: down_ts,
+                up_timestamp: None,
+                duration_secs: None,
+            });
+        }
+
+        outages.reverse(); // most recent first
+        outages.truncate(limit);
+        Ok(outages)
+    }
+
     // ── Speed Test History ─────────────────────────────────
 
     pub fn record_speed_test(&self, download_mbps: f64, upload_mbps: f64, ping_ms: f64, jitter_ms: f64, server: &str) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![now, download_mbps, upload_mbps, ping_ms, jitter_ms, server],
@@ -411,13 +537,22 @@ impl Database {
         Ok(entries)
     }
 
+    /// Get the timestamp of the most recent speed test, if any
+    pub fn get_last_speed_test_timestamp(&self) -> Result<Option<u64>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT timestamp FROM speed_tests ORDER BY id DESC LIMIT 1"
+        )?;
+        let mut rows = stmt.query_map([], |row| row.get::<_, u64>(0))?;
+        match rows.next() {
+            Some(Ok(ts)) => Ok(Some(ts)),
+            _ => Ok(None),
+        }
+    }
+
     // ── Presence Tracking ──────────────────────────────────
 
     pub fn record_presence(&self, device_ip: &str, mac: Option<&str>, hostname: Option<&str>, event_type: &str) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO presence_events (device_ip, mac, hostname, event_type, timestamp) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![device_ip, mac, hostname, event_type, now],
@@ -483,10 +618,7 @@ impl Database {
     // ── Blocked Devices ────────────────────────────────────
 
     pub fn block_device(&self, ip: &str, mac: Option<&str>, reason: &str) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT OR REPLACE INTO blocked_devices (ip, mac, blocked_at, reason) VALUES (?1, ?2, ?3, ?4)",
             params![ip, mac, now, reason],
@@ -517,10 +649,7 @@ impl Database {
     // ── Schedule Rules (Parental Controls) ────────────────
 
     pub fn add_schedule_rule(&self, device_ip: &str, start_hour: i32, end_hour: i32, days: &str) -> Result<i64> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO schedule_rules (device_ip, block_start_hour, block_end_hour, days_of_week, enabled, created_at) VALUES (?1, ?2, ?3, ?4, 1, ?5)",
             params![device_ip, start_hour, end_hour, days, now],
@@ -586,10 +715,7 @@ impl Database {
     // ── ISP Records ───────────────────────────────────────
 
     pub fn record_isp_benchmark(&self, download: f64, upload: f64, ping: f64, jitter: f64, public_ip: Option<&str>, isp: Option<&str>, server: &str) -> Result<()> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now = crate::utils::now_epoch();
         self.conn.execute(
             "INSERT INTO isp_records (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, public_ip, isp_name, server) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![now, download, upload, ping, jitter, public_ip, isp, server],
@@ -615,6 +741,114 @@ impl Database {
             })
         })?.collect::<Result<Vec<_>, _>>()?;
         Ok(entries)
+    }
+
+    // ── Bandwidth Samples ────────────────────────────────────
+
+    pub fn record_bandwidth_sample(&self, device_ip: &str, rx_bps: f64, tx_bps: f64) -> Result<()> {
+        let now = crate::utils::now_epoch();
+        self.conn.execute(
+            "INSERT INTO bandwidth_samples (device_ip, timestamp, rx_bytes_per_sec, tx_bytes_per_sec) VALUES (?1, ?2, ?3, ?4)",
+            params![device_ip, now, rx_bps, tx_bps],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_bandwidth_history(&self, device_ip: &str, limit: usize) -> Result<Vec<BandwidthHistoryEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, device_ip, timestamp, rx_bytes_per_sec, tx_bytes_per_sec FROM bandwidth_samples WHERE device_ip = ?1 ORDER BY id DESC LIMIT ?2"
+        )?;
+        let entries = stmt.query_map(params![device_ip, limit as i64], |row| {
+            Ok(BandwidthHistoryEntry {
+                id: row.get(0)?,
+                device_ip: row.get(1)?,
+                timestamp: row.get(2)?,
+                rx_bytes_per_sec: row.get(3)?,
+                tx_bytes_per_sec: row.get(4)?,
+            })
+        })?.collect::<Result<Vec<_>, _>>()?;
+        Ok(entries)
+    }
+
+    // ── Automation Rules ────────────────────────────────────
+
+    pub fn add_automation_rule(&self, name: &str, trigger_json: &str, condition_json: &str, action_json: &str) -> Result<i64> {
+        let now = crate::utils::now_epoch();
+        self.conn.execute(
+            "INSERT INTO automation_rules (name, enabled, trigger_json, condition_json, action_json, created_at) VALUES (?1, 1, ?2, ?3, ?4, ?5)",
+            params![name, trigger_json, condition_json, action_json, now],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn update_automation_rule(&self, id: i64, name: &str, trigger_json: &str, condition_json: &str, action_json: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE automation_rules SET name = ?1, trigger_json = ?2, condition_json = ?3, action_json = ?4 WHERE id = ?5",
+            params![name, trigger_json, condition_json, action_json, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn toggle_automation_rule(&self, id: i64, enabled: bool) -> Result<()> {
+        self.conn.execute("UPDATE automation_rules SET enabled = ?1 WHERE id = ?2", params![enabled as i32, id])?;
+        Ok(())
+    }
+
+    pub fn remove_automation_rule(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM automation_rules WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn get_automation_rules(&self) -> Result<Vec<crate::automation::AutomationRule>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, enabled, trigger_json, condition_json, action_json, created_at FROM automation_rules ORDER BY created_at DESC"
+        )?;
+        let mut rules = Vec::new();
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i32>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, u64>(6)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, name, enabled, trigger_json, condition_json, action_json, created_at) = row?;
+            let trigger = match serde_json::from_str(&trigger_json) {
+                Ok(t) => t,
+                Err(e) => {
+                    tracing::warn!("Automation rule {}: invalid trigger_json: {}", id, e);
+                    continue;
+                }
+            };
+            let condition = match serde_json::from_str(&condition_json) {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::warn!("Automation rule {}: invalid condition_json: {}", id, e);
+                    continue;
+                }
+            };
+            let action = match serde_json::from_str(&action_json) {
+                Ok(a) => a,
+                Err(e) => {
+                    tracing::warn!("Automation rule {}: invalid action_json: {}", id, e);
+                    continue;
+                }
+            };
+            rules.push(crate::automation::AutomationRule {
+                id,
+                name,
+                enabled: enabled != 0,
+                trigger,
+                condition,
+                action,
+                created_at,
+            });
+        }
+        Ok(rules)
     }
 }
 
@@ -669,6 +903,14 @@ pub struct BlockedDevice {
     pub reason: Option<String>,
 }
 
+/// An internet outage record (paired down/up events)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutageRecord {
+    pub down_timestamp: u64,
+    pub up_timestamp: Option<u64>,
+    pub duration_secs: Option<u64>,
+}
+
 /// A parental control schedule rule
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScheduleRule {
@@ -695,6 +937,16 @@ pub struct IspRecord {
     pub server: Option<String>,
 }
 
+/// A bandwidth history entry
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BandwidthHistoryEntry {
+    pub id: i64,
+    pub device_ip: String,
+    pub timestamp: u64,
+    pub rx_bytes_per_sec: f64,
+    pub tx_bytes_per_sec: f64,
+}
+
 fn duration_since_epoch(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -715,6 +967,9 @@ fn parse_device_type(s: &str) -> DeviceType {
         "gameconsole" | "game console" | "game_console" => DeviceType::GameConsole,
         "server" => DeviceType::Server,
         "networkdevice" | "network device" | "network_device" => DeviceType::NetworkDevice,
+        "wearable" => DeviceType::Wearable,
+        "speaker" => DeviceType::Speaker,
+        "nas" => DeviceType::NAS,
         _ => DeviceType::Unknown,
     }
 }
@@ -759,6 +1014,9 @@ fn device_type_str(dt: &DeviceType) -> &'static str {
         DeviceType::GameConsole => "gameconsole",
         DeviceType::Server => "server",
         DeviceType::NetworkDevice => "networkdevice",
+        DeviceType::Wearable => "wearable",
+        DeviceType::Speaker => "speaker",
+        DeviceType::NAS => "nas",
         DeviceType::Unknown => "unknown",
     }
 }

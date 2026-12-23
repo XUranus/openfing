@@ -20,6 +20,22 @@ pub struct Device {
     pub rtt_ms: Option<f64>,
     pub is_gateway: bool,
     pub is_local: bool,
+
+    // Extended probe data for device identification
+    pub netbios_name: Option<String>,
+    pub snmp_sys_descr: Option<String>,
+    pub upnp_friendly_name: Option<String>,
+    pub upnp_model_name: Option<String>,
+    pub upnp_device_type: Option<String>,
+    pub http_server: Option<String>,
+    pub http_title: Option<String>,
+
+    // Model identification from mDNS / UPnP / DHCP
+    pub device_model: Option<String>,
+
+    // User-editable fields (never overwritten by scans)
+    pub custom_name: Option<String>,
+    pub notes: Option<String>,
 }
 
 /// MAC address wrapper with Display
@@ -32,9 +48,58 @@ impl fmt::Display for MacAddress {
     }
 }
 
+impl Device {
+    /// Create a new device with sensible defaults for the given IP address.
+    pub fn new(ip: IpAddr) -> Self {
+        let now = SystemTime::now();
+        Self {
+            ip,
+            mac: None,
+            hostname: None,
+            vendor: None,
+            device_type: DeviceType::Unknown,
+            os_guess: None,
+            open_ports: vec![],
+            services: vec![],
+            status: DeviceStatus::Unknown,
+            first_seen: now,
+            last_seen: now,
+            rtt_ms: None,
+            is_gateway: false,
+            is_local: false,
+            netbios_name: None,
+            snmp_sys_descr: None,
+            upnp_friendly_name: None,
+            upnp_model_name: None,
+            upnp_device_type: None,
+            http_server: None,
+            http_title: None,
+            device_model: None,
+            custom_name: None,
+            notes: None,
+        }
+    }
+}
+
 impl MacAddress {
     pub fn new(s: &str) -> Self {
         Self(s.to_uppercase().replace('-', ":"))
+    }
+
+    /// Create a MAC address only if the string looks like a valid MAC.
+    /// Accepts "XX:XX:XX:XX:XX:XX" or "XX-XX-XX-XX-XX-XX" format.
+    pub fn try_new(s: &str) -> Option<Self> {
+        let normalized = s.to_uppercase().replace('-', ":");
+        let parts: Vec<&str> = normalized.split(':').collect();
+        if parts.len() != 6 {
+            return None;
+        }
+        for part in &parts {
+            if part.len() != 2 || u8::from_str_radix(part, 16).is_err() {
+                return None;
+            }
+        }
+        Some(Self(normalized))
     }
 
     /// Extract OUI prefix (first 3 octets) for vendor lookup.
@@ -44,6 +109,22 @@ impl MacAddress {
             Some(&self.0[..8])
         } else {
             None
+        }
+    }
+
+    /// Check if this is a locally-administered (randomized) MAC address.
+    /// A randomized MAC has the second-least-significant bit of the first octet set.
+    /// First octet is always x2, x6, xA, or xE (e.g., 02, 0A, 12, 16, 22, 26...).
+    /// Modern Android (10+) and iOS (14+) use randomized MACs by default on Wi-Fi.
+    pub fn is_locally_administered(&self) -> bool {
+        if self.0.len() < 2 {
+            return false;
+        }
+        if let Ok(first_byte) = u8::from_str_radix(&self.0[..2], 16) {
+            // Bit 1 (locally administered) is set
+            (first_byte & 0x02) != 0
+        } else {
+            false
         }
     }
 }
@@ -63,6 +144,9 @@ pub enum DeviceType {
     GameConsole,
     Server,
     NetworkDevice,
+    Wearable,
+    Speaker,
+    NAS,
     Unknown,
 }
 
@@ -81,6 +165,9 @@ impl fmt::Display for DeviceType {
             Self::GameConsole => "Game Console",
             Self::Server => "Server",
             Self::NetworkDevice => "Network Device",
+            Self::Wearable => "Wearable",
+            Self::Speaker => "Speaker",
+            Self::NAS => "NAS",
             Self::Unknown => "Unknown",
         };
         write!(f, "{}", s)

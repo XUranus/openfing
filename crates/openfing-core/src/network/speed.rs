@@ -22,34 +22,77 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("Failed to create HTTP client")
 });
 
+/// Latency probe endpoints — ordered by global reachability.
+/// Tries each until one succeeds so the test works in regions where
+/// Google is blocked (e.g. mainland China).
+const LATENCY_URLS: &[&str] = &[
+    "https://www.baidu.com",           // China — almost always reachable
+    "https://speed.cloudflare.com",    // Global CDN edge
+    "https://www.apple.com",           // Global
+    "https://www.microsoft.com",       // Global
+    "https://www.google.com",          // US / unrestricted regions
+];
+
+/// Cloudflare speed-test endpoints (CDN-backed, accessible in most regions
+/// including China via Anycast).
+const CF_DOWNLOAD_URL: &str = "https://speed.cloudflare.com/__down?bytes=10000000";
+const CF_UPLOAD_URL: &str = "https://speed.cloudflare.com/__up";
+
+/// Reusable 5 MB zero-filled buffer for upload tests (avoids re-allocation).
+static UPLOAD_BUFFER: LazyLock<Vec<u8>> = LazyLock::new(|| vec![0u8; 5_000_000]);
+
 /// Run a network speed test
 pub async fn run_speed_test() -> Result<SpeedTestResult> {
     info!("Starting speed test");
 
-    // 1. Measure latency
-    let ping = measure_latency("https://www.google.com").await?;
-    let jitter = measure_jitter("https://www.google.com", 5).await?;
+    // 1. Measure latency — try multiple endpoints, use first reachable
+    let (ping, latency_url) = measure_latency_with_fallback().await?;
+    let jitter = measure_jitter(&latency_url, 5).await?;
 
     // 2. Download test
-    let download = measure_download("https://speed.cloudflare.com/__down?bytes=10000000").await?;
+    let download = measure_download(CF_DOWNLOAD_URL).await?;
 
     // 3. Upload test
-    let upload = measure_upload("https://speed.cloudflare.com/__up").await?;
+    let upload = measure_upload(CF_UPLOAD_URL).await?;
+
+    // Extract hostname for display
+    let server = latency_url
+        .split("://")
+        .nth(1)
+        .and_then(|s| s.split('/').next())
+        .unwrap_or("Cloudflare")
+        .to_string();
 
     let result = SpeedTestResult {
         download_mbps: download,
         upload_mbps: upload,
         ping_ms: ping,
         jitter_ms: jitter,
-        server: "Cloudflare".to_string(),
+        server,
     };
 
     info!(
-        "Speed test complete: ↓{:.1} Mbps ↑{:.1} Mbps ping {:.1}ms",
-        result.download_mbps, result.upload_mbps, result.ping_ms
+        "Speed test complete: ↓{:.1} Mbps ↑{:.1} Mbps ping {:.1}ms (via {})",
+        result.download_mbps, result.upload_mbps, result.ping_ms, result.server
     );
 
     Ok(result)
+}
+
+/// Try latency probes against multiple URLs, return the first that succeeds.
+async fn measure_latency_with_fallback() -> Result<(f64, String)> {
+    for url in LATENCY_URLS {
+        match measure_latency(url).await {
+            Ok(ping) => {
+                info!("Latency probe OK: {} ({:.1}ms)", url, ping);
+                return Ok((ping, url.to_string()));
+            }
+            Err(e) => {
+                info!("Latency probe failed for {}: {}", url, e);
+            }
+        }
+    }
+    anyhow::bail!("All latency probe endpoints unreachable");
 }
 
 /// Measure download speed from a URL
@@ -66,11 +109,10 @@ async fn measure_download(url: &str) -> Result<f64> {
 
 /// Measure upload speed
 async fn measure_upload(url: &str) -> Result<f64> {
-    let data = vec![0u8; 5_000_000]; // 5MB
-    let data_len = data.len();
+    let data_len = UPLOAD_BUFFER.len();
 
     let start = Instant::now();
-    let _response = CLIENT.post(url).body(data).send().await?;
+    let _response = CLIENT.post(url).body(UPLOAD_BUFFER.clone()).send().await?;
     let elapsed = start.elapsed();
 
     let bits = data_len as f64 * 8.0;

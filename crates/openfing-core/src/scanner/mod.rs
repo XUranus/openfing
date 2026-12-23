@@ -6,10 +6,19 @@ pub mod dns;
 pub mod security;
 pub mod router_vuln;
 pub mod camera_detect;
+pub mod netbios;
+pub mod snmp;
+pub mod upnp;
+pub mod ssdp;
+pub mod http_probe;
+pub mod privacy;
+pub mod dhcp;
 
 use crate::model::*;
 use anyhow::Result;
+use futures::future::join_all;
 use std::net::IpAddr;
+use tracing::{debug, info};
 
 /// Configuration for scan behavior
 #[derive(Debug, Clone)]
@@ -49,8 +58,14 @@ impl Scanner {
 
     /// Perform a full network scan: ARP + ICMP + reverse DNS
     pub async fn full_scan(&self) -> Result<Vec<Device>> {
-        // 1. ARP scan for local subnet
-        let mut devices = arp::scan_subnet(&self.interface).await?;
+        // 1. Device discovery — try raw-socket ARP first, fall back to rootless
+        let mut devices = match arp::scan_subnet(&self.interface).await {
+            Ok(devices) => devices,
+            Err(e) => {
+                info!("ARP scan failed ({}), falling back to rootless scan", e);
+                arp::scan_subnet_no_root(&self.interface).await?
+            }
+        };
 
         // 2. ICMP ping sweep for any missed hosts
         let ping_results = icmp::ping_sweep_with_timeout(&self.interface, self.config.scan_timeout_ms).await?;
@@ -64,35 +79,36 @@ impl Scanner {
                     device.os_guess = icmp::guess_os_from_ttl(ttl);
                 }
             } else {
-                devices.push(Device {
-                    ip,
-                    mac: None,
-                    hostname: None,
-                    vendor: None,
-                    device_type: DeviceType::Unknown,
-                    os_guess: icmp::guess_os_from_ttl(ttl),
-                    open_ports: vec![],
-                    services: vec![],
-                    status: DeviceStatus::Online,
-                    first_seen: std::time::SystemTime::now(),
-                    last_seen: std::time::SystemTime::now(),
-                    rtt_ms: Some(rtt),
-                    is_gateway: self.interface.gateway == Some(ip),
-                    is_local: false,
-                });
+                let mut device = Device::new(ip);
+                device.os_guess = icmp::guess_os_from_ttl(ttl);
+                device.status = DeviceStatus::Online;
+                device.rtt_ms = Some(rtt);
+                device.is_gateway = self.interface.gateway == Some(ip);
+                devices.push(device);
             }
         }
 
-        // 3. Reverse DNS for hostnames
-        for device in &mut devices {
-            if device.hostname.is_none() {
-                if let Ok(name) = dns::reverse_lookup(device.ip).await {
-                    device.hostname = Some(name);
+        // 3. Reverse DNS for hostnames (concurrent, 3s per-lookup timeout)
+        let dns_futs: Vec<_> = devices.iter()
+            .filter(|d| d.hostname.is_none())
+            .map(|d| async move {
+                let result = tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    dns::reverse_lookup(d.ip),
+                ).await;
+                (d.ip, result.ok().and_then(|r| r.ok()))
+            })
+            .collect();
+        let dns_results = join_all(dns_futs).await;
+        for (ip, name) in dns_results {
+            if let Some(hostname) = name {
+                if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
+                    device.hostname = Some(hostname);
                 }
             }
         }
 
-        // 4. mDNS service discovery — enrich existing devices
+        // 4. mDNS service discovery — enrich existing devices with hostname + model
         if let Ok(mdns_services) = mdns::discover_services().await {
             for svc in &mdns_services {
                 if let Some(ip_str) = &svc.ip {
@@ -101,8 +117,147 @@ impl Scanner {
                             if device.hostname.is_none() {
                                 device.hostname = Some(svc.hostname.clone());
                             }
+                            // Extract model from mDNS TXT records
+                            if device.device_model.is_none() {
+                                if let Some(model) = mdns::extract_model_from_service(svc) {
+                                    debug!("mDNS model for {}: {}", ip, model);
+                                    device.device_model = Some(model);
+                                }
+                            }
                         }
                     }
+                }
+            }
+        }
+
+        // 4b. DHCP lease discovery — enrich existing devices + find DHCP-only hosts
+        {
+            let dhcp_new = dhcp::enrich_from_dhcp(&mut devices);
+            if !dhcp_new.is_empty() {
+                debug!("DHCP discovered {} new devices not found by ARP/ICMP", dhcp_new.len());
+                devices.extend(dhcp_new);
+            }
+        }
+
+        // 4c. SSDP/UPnP discovery — find UPnP devices and enrich
+        if let Ok(ssdp_devices) = ssdp::discover_devices().await {
+            for ssdp_dev in &ssdp_devices {
+                if let Some(info) = &ssdp_dev.info {
+                    if let Some(device) = devices.iter_mut().find(|d| d.ip == ssdp_dev.ip) {
+                        if device.upnp_friendly_name.is_none() {
+                            device.upnp_friendly_name = info.friendly_name.clone();
+                        }
+                        if device.upnp_model_name.is_none() {
+                            device.upnp_model_name = info.model_name.clone();
+                        }
+                        if device.upnp_device_type.is_none() {
+                            device.upnp_device_type = info.device_type.clone();
+                        }
+                        // Use UPnP model name as device_model if not already set
+                        if device.device_model.is_none() {
+                            if let Some(model) = &info.model_name {
+                                let model_str = if let Some(mfr) = &info.manufacturer {
+                                    format!("{} {}", mfr, model)
+                                } else {
+                                    model.clone()
+                                };
+                                debug!("UPnP model for {}: {}", ssdp_dev.ip, model_str);
+                                device.device_model = Some(model_str);
+                            }
+                        }
+                        // Use UPnP hostname if available
+                        if device.hostname.is_none() {
+                            if let Some(name) = &info.friendly_name {
+                                device.hostname = Some(name.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. TCP + UDP port scan all remote devices in parallel
+        let config = self.config.clone();
+        let iface_ip = self.interface.ip;
+
+        // Separate local device (quick scan) from remote devices (parallel scan)
+        for device in &mut devices {
+            if device.ip == iface_ip {
+                if let Ok(tcp_ports) = port::scan_common_ports_with_concurrency(device.ip, 200).await {
+                    device.open_ports = tcp_ports;
+                }
+                if let Ok(udp_ports) = port::scan_udp_ports(device.ip, &port::COMMON_UDP_PORTS).await {
+                    device.open_ports.extend(udp_ports);
+                }
+                device.services = port::identify_services(&device.open_ports);
+            }
+        }
+
+        // Scan remote devices concurrently (TCP + UDP per device, multiple devices in parallel)
+        let remote_ips: Vec<IpAddr> = devices.iter()
+            .filter(|d| d.ip != iface_ip)
+            .map(|d| d.ip)
+            .collect();
+
+        let scan_concurrency = config.port_scan_concurrency;
+        let scan_results: Vec<(IpAddr, Vec<Port>)> = futures::future::join_all(
+            remote_ips.into_iter().map(|ip| async move {
+                let mut ports = port::scan_common_ports_with_concurrency(ip, scan_concurrency)
+                    .await
+                    .unwrap_or_default();
+                if let Ok(udp_ports) = port::scan_udp_ports(ip, &port::COMMON_UDP_PORTS).await {
+                    ports.extend(udp_ports);
+                }
+                (ip, ports)
+            })
+        ).await;
+
+        // Apply scan results back to devices
+        for (ip, ports) in scan_results {
+            if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
+                device.open_ports = ports;
+                device.services = port::identify_services(&device.open_ports);
+            }
+        }
+
+        // 6. Extended probes — run concurrently across all remote devices
+        let probe_ips: Vec<(IpAddr, bool)> = devices.iter()
+            .filter(|d| d.ip != iface_ip)
+            .map(|d| {
+                let has_http = d.open_ports.iter().any(|p| {
+                    matches!(p.number, 80 | 443 | 8080 | 8443 | 8000 | 8888) && p.protocol == Protocol::TCP
+                });
+                (d.ip, has_http || d.is_gateway)
+            })
+            .collect();
+
+        let probe_results: Vec<(IpAddr, Option<netbios::NetbiosInfo>, Option<snmp::SnmpInfo>, Option<http_probe::HttpProbeResult>)> =
+            futures::future::join_all(probe_ips.into_iter().map(|(ip, try_http)| async move {
+                let (nb, snmp, http) = tokio::join!(
+                    netbios::query_netbios_name(ip),
+                    snmp::query_snmp(ip),
+                    async {
+                        if try_http { http_probe::probe_http_ports(ip).await } else { None }
+                    },
+                );
+                (ip, nb, snmp, http)
+            })).await;
+
+        // Apply probe results
+        for (ip, nb, snmp_info, http) in probe_results {
+            if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
+                if let Some(nb) = nb {
+                    if device.hostname.is_none() {
+                        device.hostname = Some(nb.name.clone());
+                    }
+                    device.netbios_name = Some(nb.name);
+                }
+                if let Some(info) = snmp_info {
+                    device.snmp_sys_descr = info.sys_descr;
+                }
+                if let Some(h) = http {
+                    device.http_server = h.server;
+                    device.http_title = h.title;
                 }
             }
         }
@@ -114,27 +269,57 @@ impl Scanner {
             }
         }
 
+        // Add local machine if not already discovered
+        let iface_ip = self.interface.ip;
+        if !devices.iter().any(|d| d.ip == iface_ip) {
+            let iface_mac = self.interface.mac.as_ref()
+                .and_then(|s| if s.is_empty() { None } else { Some(MacAddress::new(s)) });
+
+            // Get hostname from OS
+            let hostname = get_local_hostname();
+
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            let os_guess = Some("Linux".to_string());
+            #[cfg(target_os = "macos")]
+            let os_guess = Some("macOS".to_string());
+            #[cfg(target_os = "windows")]
+            let os_guess = Some("Windows".to_string());
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            let os_guess = None;
+
+            let mut local_device = Device::new(iface_ip);
+            local_device.mac = iface_mac;
+            local_device.hostname = hostname;
+            local_device.os_guess = os_guess;
+            local_device.status = DeviceStatus::Online;
+            local_device.rtt_ms = Some(0.0);
+            local_device.is_gateway = self.interface.gateway == Some(iface_ip);
+            local_device.is_local = true;
+
+            // Quick port scan on localhost for service detection
+            if let Ok(ports) = port::scan_common_ports_with_concurrency(iface_ip, 200).await {
+                local_device.open_ports = ports;
+                local_device.services = port::identify_services(&local_device.open_ports);
+            }
+
+            devices.push(local_device);
+        } else {
+            // Mark existing local device
+            for device in &mut devices {
+                if device.ip == iface_ip {
+                    device.is_local = true;
+                }
+            }
+        }
+
         Ok(devices)
     }
 
     /// Scan a single host: port scan + service detection
     pub async fn scan_host(&self, ip: IpAddr) -> Result<Device> {
-        let mut device = Device {
-            ip,
-            mac: None,
-            hostname: None,
-            vendor: None,
-            device_type: DeviceType::Unknown,
-            os_guess: None,
-            open_ports: vec![],
-            services: vec![],
-            status: DeviceStatus::Unknown,
-            first_seen: std::time::SystemTime::now(),
-            last_seen: std::time::SystemTime::now(),
-            rtt_ms: None,
-            is_gateway: self.interface.gateway == Some(ip),
-            is_local: false,
-        };
+        let mut device = Device::new(ip);
+        device.is_gateway = self.interface.gateway == Some(ip);
+        device.is_local = self.interface.ip == ip;
 
         // Ping first (get RTT + TTL for OS fingerprinting)
         match icmp::ping_with_ttl(ip).await {
@@ -149,12 +334,18 @@ impl Scanner {
             }
         }
 
-        // Port scan (common or extended based on config)
-        device.open_ports = if self.config.use_extended_ports {
+        // TCP port scan (common or extended based on config)
+        let tcp_ports = if self.config.use_extended_ports {
             port::scan_ports_with_concurrency(ip, port::EXTENDED_PORTS, self.config.port_scan_concurrency).await?
         } else {
             port::scan_common_ports_with_concurrency(ip, self.config.port_scan_concurrency).await?
         };
+        device.open_ports = tcp_ports;
+
+        // UDP port scan (SNMP/SSDP/DNS/etc.)
+        if let Ok(udp_ports) = port::scan_udp_ports(ip, &port::COMMON_UDP_PORTS).await {
+            device.open_ports.extend(udp_ports);
+        }
 
         // Identify services from ports
         device.services = port::identify_services(&device.open_ports);
@@ -164,6 +355,77 @@ impl Scanner {
             device.hostname = Some(name);
         }
 
+        // Run extended probes concurrently — always try, don't gate on ports
+        let (netbios_result, snmp_result, http_result) = tokio::join!(
+            netbios::query_netbios_name(ip),
+            snmp::query_snmp(ip),
+            http_probe::probe_http_ports(ip),
+        );
+
+        // Apply NetBIOS results
+        if let Some(nb) = netbios_result {
+            debug!("NetBIOS on {}: name={}", ip, nb.name);
+            if device.hostname.is_none() {
+                device.hostname = Some(nb.name.clone());
+            }
+            device.netbios_name = Some(nb.name);
+        }
+
+        // Apply SNMP results
+        if let Some(snmp_info) = snmp_result {
+            debug!("SNMP on {}: sysDescr={:?}", ip, snmp_info.sys_descr);
+            device.snmp_sys_descr = snmp_info.sys_descr;
+        }
+
+        // Apply HTTP probe results
+        if let Some(http) = http_result {
+            debug!("HTTP probe on {}: server={:?}, title={:?}", ip, http.server, http.title);
+            device.http_server = http.server;
+            device.http_title = http.title;
+        }
+
         Ok(device)
     }
+}
+
+/// Get the local machine's hostname from the OS
+fn get_local_hostname() -> Option<String> {
+    // Try libc gethostname first (works on Linux, macOS, etc.)
+    #[cfg(unix)]
+    {
+        let mut buf = [0u8; 256];
+        let ret = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };
+        if ret == 0 {
+            let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+            if let Ok(s) = std::str::from_utf8(&buf[..len]) {
+                let h = s.trim();
+                if !h.is_empty() && h != "(none)" {
+                    return Some(h.to_string());
+                }
+            }
+        }
+    }
+
+    // Fallback: read /etc/hostname
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Ok(h) = std::fs::read_to_string("/etc/hostname") {
+            let h = h.trim();
+            if !h.is_empty() {
+                return Some(h.to_string());
+            }
+        }
+    }
+
+    // Fallback: hostname command
+    if let Ok(output) = std::process::Command::new("hostname").output() {
+        if let Ok(s) = String::from_utf8(output.stdout) {
+            let h = s.trim();
+            if !h.is_empty() {
+                return Some(h.to_string());
+            }
+        }
+    }
+
+    None
 }

@@ -184,7 +184,77 @@ pub async fn run_isp_benchmark() -> anyhow::Result<IspBenchResult> {
     })
 }
 
-/// Detect ISP name and public IP via external services
+/// ISP info source — tried in order until one succeeds
+struct IspSource {
+    url: &'static str,
+    /// Parse the response and return (ip, isp_name)
+    parse: fn(&str) -> (Option<String>, Option<String>),
+}
+
+const ISP_SOURCES: &[IspSource] = &[
+    // ipinfo.io — rich data (ip + org), works outside China
+    IspSource {
+        url: "https://ipinfo.io/json",
+        parse: |text| {
+            if let Ok(info) = serde_json::from_str::<IpInfoResponse>(text) {
+                let isp = info.org.map(|o| {
+                    o.splitn(2, ' ')
+                        .nth(1)
+                        .unwrap_or(&o)
+                        .trim()
+                        .to_string()
+                });
+                return (info.ip, isp);
+            }
+            (None, None)
+        },
+    },
+    // ip-api.com — accessible in China, returns ISP name
+    IspSource {
+        url: "http://ip-api.com/json/?fields=query,isp,org",
+        parse: |text| {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
+                let ip = v.get("query").and_then(|v| v.as_str()).map(String::from);
+                let isp = v
+                    .get("isp")
+                    .or_else(|| v.get("org"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                return (ip, isp);
+            }
+            (None, None)
+        },
+    },
+    // ip.sb — accessible in China
+    IspSource {
+        url: "https://api.ip.sb/jsonip",
+        parse: |text| {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
+                let ip = v.get("ip").and_then(|v| v.as_str()).map(String::from);
+                let isp = v
+                    .get("organization")
+                    .or_else(|| v.get("isp"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                return (ip, isp);
+            }
+            (None, None)
+        },
+    },
+    // ipify — IP-only fallback (no ISP name)
+    IspSource {
+        url: "https://api.ipify.org",
+        parse: |text| (Some(text.trim().to_string()), None),
+    },
+    // ifconfig.me — IP-only fallback
+    IspSource {
+        url: "https://ifconfig.me/ip",
+        parse: |text| (Some(text.trim().to_string()), None),
+    },
+];
+
+/// Detect ISP name and public IP via external services.
+/// Tries multiple sources ordered by reachability (global → China → bare IP).
 async fn detect_isp_info() -> (Option<String>, Option<String>) {
     let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(5))
@@ -194,28 +264,21 @@ async fn detect_isp_info() -> (Option<String>, Option<String>) {
         Err(_) => return (None, None),
     };
 
-    // Try ipinfo.io
-    if let Ok(resp) = client.get("https://ipinfo.io/json").send().await {
-        if let Ok(text) = resp.text().await {
-            if let Ok(info) = serde_json::from_str::<IpInfoResponse>(&text) {
-                let ip = info.ip;
-                let org = info.org;
-                let isp = org.map(|o| {
-                    o.splitn(2, ' ')
-                        .nth(1)
-                        .unwrap_or(&o)
-                        .trim()
-                        .to_string()
-                });
-                return (ip, isp);
+    for source in ISP_SOURCES {
+        match client.get(source.url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(text) = resp.text().await {
+                    let (ip, isp) = (source.parse)(&text);
+                    if ip.is_some() || isp.is_some() {
+                        info!(
+                            "ISP detection via {}: ip={:?}, isp={:?}",
+                            source.url, ip, isp
+                        );
+                        return (ip, isp);
+                    }
+                }
             }
-        }
-    }
-
-    // Fallback: just get public IP
-    if let Ok(resp) = client.get("https://api.ipify.org").send().await {
-        if let Ok(ip) = resp.text().await {
-            return (Some(ip.trim().to_string()), None);
+            _ => continue,
         }
     }
 

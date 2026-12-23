@@ -10,7 +10,6 @@ tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
-thiserror.workspace = true
 tracing.workspace = true
 
 # Network scanning
@@ -24,14 +23,14 @@ mdns-sd = "0.11"
 # Database
 rusqlite = { version = "0.31", features = ["bundled"] }
 
-# MAC vendor lookup
-macaddr = "1"
-
 # HTTP (for speed test)
 reqwest = { version = "0.12", features = ["rustls-tls"], default-features = false }
 
+# REST API
+axum = "0.7"
+
 # Email (SMTP notifications)
-lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-transport"], default-features = false }
+lettre = { version = "0.11", features = ["tokio1-rustls-tls", "builder", "smtp-transport"], default-features = false }
 
 # Async
 futures = "0.3"
@@ -39,8 +38,12 @@ futures = "0.3"
 # Platform (for traceroute raw sockets)
 libc = { workspace = true }
 
-# Concurrency control
-semaphore = "0.2"
+# Time (for schedule rules)
+chrono = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
 
 [dev-dependencies]
 tokio-test = "0.4"

@@ -1,4 +1,4 @@
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod linux;
 
 #[cfg(target_os = "macos")]
@@ -7,7 +7,7 @@ pub mod macos;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
-use crate::model::NetworkInterface;
+use crate::model::{InterfaceType, NetworkInterface};
 use anyhow::Result;
 use std::net::IpAddr;
 
@@ -23,6 +23,7 @@ pub fn get_interfaces() -> Result<Vec<NetworkInterface>> {
         let ipv4 = iface.ips.iter().find(|ip| ip.is_ipv4());
         if let Some(ip_network) = ipv4 {
             interfaces.push(NetworkInterface {
+                iface_type: InterfaceType::from_name(&iface.name),
                 name: iface.name.clone(),
                 ip: ip_network.ip(),
                 netmask: mask_from_prefix(ip_network.prefix()),
@@ -35,7 +36,7 @@ pub fn get_interfaces() -> Result<Vec<NetworkInterface>> {
     }
 
     // Try to detect gateways
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         if let Ok(gateways) = linux::get_gateways() {
             for iface in &mut interfaces {

@@ -102,7 +102,7 @@ pub async fn ping_sweep_with_timeout(iface: &NetworkInterface, timeout_ms: u64) 
 
         let sem = sem.clone();
         let handle = tokio::spawn(async move {
-            let _permit = sem.acquire_owned().await.unwrap();
+            let _permit = sem.acquire_owned().await.map_err(|e| anyhow::anyhow!("Semaphore closed: {}", e))?;
             match ping_with_ttl_and_timeout(target, timeout_ms).await {
                 Ok((rtt, ttl)) => Ok::<Option<(IpAddr, f64, u8)>, anyhow::Error>(Some((target, rtt, ttl))),
                 Err(_) => Ok::<Option<(IpAddr, f64, u8)>, anyhow::Error>(None),

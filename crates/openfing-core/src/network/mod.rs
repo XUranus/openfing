@@ -9,7 +9,10 @@ pub mod isp_bench;
 pub mod bandwidth;
 pub mod health;
 pub mod notify;
+pub mod quality;
 pub mod insights;
+pub mod info;
+pub mod wifi;
 
 pub use speed::*;
 pub use latency::*;

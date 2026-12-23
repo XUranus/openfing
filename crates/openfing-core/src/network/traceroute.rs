@@ -22,9 +22,23 @@ pub struct TracerouteResult {
 }
 
 /// Run a traceroute to the target host.
-/// Sends ICMP Echo Request packets with incrementing TTL (1..max_hops).
-/// Receives ICMP Time Exceeded from intermediate routers and Echo Reply from target.
+/// On Unix, uses raw ICMP sockets with incrementing TTL.
+/// On Windows, parses output of the `tracert` command.
 pub async fn run_traceroute(target: IpAddr, max_hops: Option<u8>, probes: Option<u32>) -> Result<TracerouteResult> {
+    #[cfg(unix)]
+    {
+        run_traceroute_unix(target, max_hops, probes).await
+    }
+
+    #[cfg(windows)]
+    {
+        run_traceroute_windows(target, max_hops).await
+    }
+}
+
+/// Unix traceroute using raw ICMP sockets
+#[cfg(unix)]
+async fn run_traceroute_unix(target: IpAddr, max_hops: Option<u8>, probes: Option<u32>) -> Result<TracerouteResult> {
     let max_hops = max_hops.unwrap_or(30);
     let probes = probes.unwrap_or(3);
     let timeout_ms = 2000u64;
@@ -39,6 +53,71 @@ pub async fn run_traceroute(target: IpAddr, max_hops: Option<u8>, probes: Option
         hops.push(hop);
 
         if reached {
+            break;
+        }
+    }
+
+    Ok(TracerouteResult {
+        target,
+        hops,
+        total_ms: start.elapsed().as_secs_f64() * 1000.0,
+    })
+}
+
+/// Windows traceroute using the `tracert` command
+#[cfg(windows)]
+async fn run_traceroute_windows(target: IpAddr, max_hops: Option<u8>) -> Result<TracerouteResult> {
+    let max_hops = max_hops.unwrap_or(30);
+    let start = Instant::now();
+
+    let output = tokio::process::Command::new("tracert")
+        .args(["-d", "-w", "1500", "-h", &max_hops.to_string(), &target.to_string()])
+        .output()
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to run tracert: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut hops = Vec::new();
+
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        // Lines with hop data start with a number
+        let first_char = trimmed.chars().next();
+        if first_char.map_or(true, |c| !c.is_ascii_digit()) {
+            continue;
+        }
+
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        if parts.len() < 2 {
+            continue;
+        }
+
+        // Last token is the IP address (or hostname if -d wasn't used)
+        let last = parts.last().unwrap();
+        let ip: Option<IpAddr> = last.parse().ok();
+
+        // Middle tokens are the 3 RTT values: "12ms", "<1ms", or "*"
+        let time_parts = &parts[1..parts.len() - 1];
+        let mut rtts = Vec::new();
+        for t in time_parts {
+            let clean = t.replace('<', "").replace("ms", "");
+            if clean != "*" {
+                if let Ok(ms) = clean.parse::<f64>() {
+                    rtts.push(ms);
+                }
+            }
+        }
+
+        let rtt_ms = if rtts.is_empty() { None } else { Some(rtts.iter().sum::<f64>() / rtts.len() as f64) };
+
+        hops.push(TracerouteHop {
+            hop: hops.len() as u8 + 1,
+            ip,
+            rtt_ms,
+            hostname: None,
+        });
+
+        if ip == Some(target) {
             break;
         }
     }
@@ -217,7 +296,7 @@ async fn probe_once(
 
     #[cfg(not(unix))]
     {
-        anyhow::bail!("Traceroute not supported on this platform")
+        anyhow::bail!("Raw ICMP traceroute not supported on this platform; use run_traceroute() which dispatches to tracert on Windows")
     }
 }
 

@@ -1,0 +1,30 @@
+[package]
+name = "openfing-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenFing Desktop - Network Scanner & Security Tool"
+
+[lib]
+name = "openfing_desktop_lib"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+openfing-core.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-shell = "2"
+tauri-plugin-os = "2"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+libc.workspace = true
+dirs = "6"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

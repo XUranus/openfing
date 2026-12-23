@@ -49,12 +49,18 @@ pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
         return Some(DeviceType::SmartTV);
     }
 
-    if b.contains("sonos") {
-        return Some(DeviceType::IoT);
+    if b.contains("sonos") || b.contains("amazon echo") || b.contains("alexa") ||
+       b.contains("chromecast") || b.contains("google home") || b.contains("homepod") ||
+       b.contains("bose") || b.contains("jbl") {
+        return Some(DeviceType::Speaker);
     }
 
     if b.contains("hikvision") || b.contains("dahua") || b.contains("ip camera") {
         return Some(DeviceType::Camera);
+    }
+
+    if b.contains("synology") || b.contains("qnap") || b.contains("diskstation") {
+        return Some(DeviceType::NAS);
     }
 
     if b.contains("printer") || b.contains("hp laserjet") || b.contains("canon") {
@@ -63,14 +69,6 @@ pub fn classify_by_banner(banner: &str) -> Option<DeviceType> {
 
     if b.contains("playstation") || b.contains("xbox") || b.contains("nintendo") {
         return Some(DeviceType::GameConsole);
-    }
-
-    if b.contains("amazon echo") || b.contains("alexa") {
-        return Some(DeviceType::IoT);
-    }
-
-    if b.contains("chromecast") || b.contains("google home") {
-        return Some(DeviceType::IoT);
     }
 
     // Generic "linux" without specific distro — don't assume Server
