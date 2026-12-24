@@ -1,0 +1,225 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libxdo-dev \
+            libssl-dev \
+            build-essential \
+            curl \
+            wget \
+            file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-${{ matrix.arch }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Linux bundles (deb + AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: npx tauri build --target ${{ matrix.target }} --bundles deb,appimage
+
+      - name: Collect Linux release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          bundle_dir="target/${{ matrix.target }}/release/bundle"
+          if [ -d "$bundle_dir" ]; then
+            find "$bundle_dir" -type f \( -name '*.deb' -o -name '*.AppImage' \) \
+              -exec cp -v {} release-assets/ \;
+          fi
+          if [ -z "$(ls -A release-assets)" ]; then
+            echo "No Linux bundles found under $bundle_dir" >&2
+            find target -maxdepth 5 -type d -name bundle -print || true
+            exit 1
+          fi
+          ls -la release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  android:
+    name: Android APK (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64
+            rust_target: aarch64-linux-android
+          - arch: amd64
+            target: x86_64
+            rust_target: x86_64-linux-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ matrix.arch }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Configure Android NDK
+        run: |
+          ndk_dir="$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$ndk_dir" ]; then
+            sdkmanager_bin="$(command -v sdkmanager || find "${ANDROID_HOME}" -name sdkmanager -type f | head -n 1)"
+            yes | "${sdkmanager_bin}" --licenses >/dev/null 2>&1 || true
+            "${sdkmanager_bin}" "ndk;27.0.12077973" >/dev/null
+            ndk_dir="${ANDROID_HOME}/ndk/27.0.12077973"
+          fi
+          echo "NDK_HOME=${ndk_dir}" >> "${GITHUB_ENV}"
+          echo "ANDROID_NDK_HOME=${ndk_dir}" >> "${GITHUB_ENV}"
+          echo "Using Android NDK: ${ndk_dir}"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Android release APK
+        run: npx tauri android build --apk --target ${{ matrix.target }} --ci
+
+      - name: Sign Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*-unsigned.apk' -type f | sort | head -n 1)"
+          if [ -z "${apk}" ]; then
+            echo "No unsigned release APK found" >&2
+            find src-tauri/gen/android/app/build/outputs -name '*.apk' -print || true
+            exit 1
+          fi
+          echo "Signing ${apk}"
+
+          keystore="${RUNNER_TEMP}/release.keystore"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${keystore}"
+            ks_pass="${ANDROID_KEYSTORE_PASSWORD}"
+            key_alias="${ANDROID_KEY_ALIAS}"
+            key_pass="${ANDROID_KEY_PASSWORD}"
+          else
+            echo "ANDROID_KEYSTORE_BASE64 secret not configured; signing with an ephemeral self-signed keystore"
+            keytool -genkeypair -v \
+              -keystore "${keystore}" \
+              -alias openfing \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass openfing -keypass openfing \
+              -dname "CN=OpenFing, O=OpenFing, C=US" >/dev/null 2>&1
+            ks_pass="openfing"
+            key_alias="openfing"
+            key_pass="openfing"
+          fi
+
+          apksigner="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          mkdir -p release-assets
+          out="release-assets/OpenFing-${GITHUB_REF_NAME}-android-${{ matrix.arch }}.apk"
+          "${apksigner}" sign \
+            --ks "${keystore}" \
+            --ks-pass "pass:${ks_pass}" \
+            --key-pass "pass:${key_pass}" \
+            --ks-key-alias "${key_alias}" \
+            --out "${out}" \
+            "${apk}"
+          "${apksigner}" verify --verbose "${out}" >/dev/null
+          ls -la release-assets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [linux, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          set -euo pipefail
+          ls -la release-assets
+          (cd release-assets && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS)
+          cat release-assets/SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: OpenFing ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*
