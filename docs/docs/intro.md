@@ -12,7 +12,7 @@ Welcome to **OpenFing** — an open-source, cross-platform network scanner and s
 
 ## What is OpenFing?
 
-OpenFing discovers every device on your network, identifies them through MAC vendor lookup, port scanning, and banner analysis, then monitors them for security threats — all from a single desktop or mobile app.
+OpenFing discovers devices on your local network, identifies them through MAC OUI lookup, protocol probes and service fingerprints, then monitors them for security and reliability issues. The same Rust core and React/TypeScript UI power both the desktop app and the Android app.
 
 <Mermaid chart={`graph TB
     subgraph "Your Network"
@@ -24,9 +24,9 @@ OpenFing discovers every device on your network, identifies them through MAC ven
     end
 
     subgraph "OpenFing"
-        CORE[Rust Core Engine]
-        DESK[Desktop App<br/>Tauri + React]
-        MOB[Mobile App<br/>Flutter]
+        CORE[Rust Core Engine<br/>openfing-core]
+        DESK[Desktop App<br/>Tauri v2 + React]
+        MOB[Android App<br/>Tauri v2 + React + Kotlin JNI]
     end
 
     GW --- CORE
@@ -45,44 +45,45 @@ OpenFing discovers every device on your network, identifies them through MAC ven
 
 | Feature | Description |
 |---------|-------------|
-| **Device Discovery** | ARP scan + ICMP ping sweep finds devices on your local subnet |
-| **Port Scanning** | TCP/UDP port scanning with service identification |
-| **Device Fingerprinting** | MAC vendor (1500+ OUI entries), OS detection via TTL, banner grabbing |
-| **mDNS Discovery** | Browses 12 service types (AirPlay, Chromecast, printers, etc.) |
-| **Security Scanning** | Hidden camera detection, router vulnerability checks, risk assessment |
-| **Network Monitoring** | Real-time presence tracking, new device alerts, event timeline |
-| **Speed Test** | Download/upload speed measurement with history |
-| **DNS Benchmark** | Tests 7 public DNS servers for latency and reliability |
-| **Traceroute** | ICMP traceroute with per-hop latency |
-| **ISP Benchmark** | Speed test + ISP detection with baseline comparison |
-| **Network Health** | 0-100 score based on gateway, latency, jitter, packet loss, DNS |
-| **Device Blocking** | ARP-based blocking to disconnect devices from the network |
-| **Parental Controls** | Schedule-based device blocking with day/hour rules |
-| **Insights Engine** | Rule-based analysis with security, performance, reliability recommendations |
-| **Notifications** | SMTP email + webhook alerts for events |
+| **Device Discovery** | Raw ARP scan when permitted, rootless UDP/TCP/ICMP probing otherwise |
+| **Port Scanning** | TCP/UDP port scanning with service and banner identification |
+| **Device Fingerprinting** | 40k+ OUI vendor database, TTL OS guess, ports, banners, mDNS/UPnP/SSDP, NetBIOS, SNMP, HTTP and HTTPS certificate Subject/Issuer analysis |
+| **mDNS Discovery** | Browses 24 service types (AirPlay, RAOP, Chromecast, printers/IPP, HomeKit, ESPHome, Matter, etc.) |
+| **Vendor Recognition** | OUI lookup, mDNS/UPnP text hints, TLS certificates, Apple lockdownd port and connected AP BSSID OUI (Android) |
+| **Security & Privacy** | Risky services, router vulnerability checks, hidden camera detection, WiFi privacy findings |
+| **Network Monitoring** | Presence tracking, timeline events, outage history, bandwidth samples, notifications and automation |
+| **Diagnostics** | Speed test, ISP benchmark, DNS benchmark, traceroute, network health check, WiFi channel analysis |
+| **Blocking & Parental Controls** | ARP-based blocking, schedules and daily usage limits |
+| **Localization** | English, 简体中文, 繁體中文, 日本語, 한국어 |
 
 ## Architecture at a Glance
 
 <Mermaid chart={`graph LR
-    subgraph "Desktop (Tauri v2)"
-        FE[React + TypeScript<br/>16 Pages] --> IPC[Tauri IPC]
-        IPC --> CMD[40+ Commands]
-        CMD --> RPC[HTTP RPC :9821]
+    subgraph "UI (Desktop & Android)"
+        FE[React 18 + TypeScript<br/>21 Pages] --> IPC[Tauri IPC invoke()]
     end
 
-    subgraph "Core (Rust)"
+    subgraph "Tauri Rust Backend (src-tauri)"
+        CMD[54 Tauri Commands]
+        API[Optional REST API<br/>127.0.0.1:9821]
+        MON[Background Monitor]
+        JNI[Android JNI WiFi Bridge]
+    end
+
+    subgraph "Core (crates/openfing-core)"
         SC[Scanner] --> FP[Fingerprint]
         SC --> NET[Network Tools]
-        NET --> DB[(SQLite)]
+        SC --> DB[(SQLite)]
+        NET --> DB
         FP --> DB
     end
 
-    subgraph "Mobile (Flutter)"
-        FLUT[Dart UI] --> FFI[flutter_rust_bridge]
-    end
-
+    IPC --> CMD
     CMD --> SC
-    FFI --> SC
+    CMD --> NET
+    API --> SC
+    MON --> SC
+    JNI --> CMD
 
     style FE fill:#16213e,stroke:#00d2ff,color:#fff
     style SC fill:#0f3460,stroke:#7877c6,color:#fff
@@ -90,22 +91,24 @@ OpenFing discovers every device on your network, identifies them through MAC ven
 
 ## Quick Links
 
-- **[Installation](./getting-started/installation)** — Build from source on Linux, macOS, or Windows
+- **[Installation](./getting-started/installation)** — Build from source for desktop and Android
 - **[Quick Start](./getting-started/quick-start)** — Run your first network scan
 - **[Architecture Overview](./architecture/overview)** — Understand the system design
 - **[Core Library](./core/overview)** — Deep dive into the Rust scanning engine
-- **[API Reference](./api/rpc-endpoints)** — HTTP RPC and Tauri command reference
+- **[Android App](./mobile/overview)** — Android-specific UI, permissions and JNI bridge
+- **[API Reference](./api/tauri-commands)** — Tauri commands and optional REST API
 
 ## Tech Stack
 
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
 | Core Engine | Rust + Tokio | Async scanning, raw sockets, SQLite |
-| Desktop UI | Tauri v2 + React + TypeScript | Native desktop app with web UI |
-| Mobile UI | Flutter 3 + Material Design | Cross-platform mobile app |
-| FFI Bridge | C-ABI / flutter_rust_bridge | Connect Flutter to Rust |
-| Storage | SQLite (rusqlite) | Device history, events, settings |
-| Networking | pnet, surge-ping, mdns-sd | ARP, ICMP, mDNS protocols |
+| Desktop UI | Tauri v2 + React 18 + TypeScript + Vite | Native desktop app with shared web UI |
+| Mobile UI | Tauri v2 Android + same React frontend + Kotlin | Android app with native WiFi bridge |
+| Android Bridge | JNI (`WifiHelper.kt`) | WiFi scan and BSSID lookup through `WifiManager` |
+| Storage | SQLite (`rusqlite`) | Device history, events, settings, usage and bandwidth samples |
+| Networking | `pnet`, `surge-ping`, `mdns-sd`, `reqwest` (rustls) | ARP, ICMP, mDNS, HTTP/HTTPS probing |
+| Localization | Built-in typed i18n (5 locales) | UI and insight copy localization |
 
 ## License
 

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: Monorepo Structure
-description: How the Cargo workspace, desktop app, and mobile app are organized in a single repository.
+description: How the Cargo workspace, shared React UI, Tauri backend, and docs are organized.
 ---
 
 import Mermaid from '@site/src/components/Mermaid';
@@ -9,140 +9,65 @@ import Mermaid from '@site/src/components/Mermaid';
 
 # Monorepo Structure
 
-OpenFing uses a monorepo that unifies three distinct build systems — Cargo (Rust), npm (desktop frontend), and pubspec (Flutter) — under a single Git repository. This enables atomic cross-cutting changes and guarantees that the core library, desktop app, and mobile app always use compatible versions.
+OpenFing uses a monorepo that unifies two build systems — Cargo (Rust workspace) and npm (React/Vite frontend + docs) — under one Git repository. Desktop and Android share the same frontend source, Tauri backend, and Rust core.
 
 ## Directory Tree
 
 ```
 openfing/
-├── Cargo.toml                    # Workspace root — defines members + shared deps
+├── Cargo.toml                    # Workspace root: members = core + src-tauri
 ├── crates/
-│   ├── openfing-core/            # Platform-agnostic scanning library
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs            # Re-exports: model, scanner, storage
-│   │       ├── model/
-│   │       │   ├── mod.rs
-│   │       │   ├── device.rs     # Device, DeviceType, DeviceStatus, Port
-│   │       │   └── network.rs    # NetworkInterface
-│   │       ├── scanner/
-│   │       │   ├── mod.rs        # Scanner orchestrator + ScanConfig
-│   │       │   ├── arp.rs        # ARP subnet scan (pnet raw packets)
-│   │       │   ├── icmp.rs       # ICMP ping sweep + TTL-based OS guess
-│   │       │   ├── port.rs       # TCP connect port scan (24/72 ports)
-│   │       │   ├── mdns.rs       # mDNS service discovery
-│   │       │   ├── dns.rs        # Reverse DNS lookup
-│   │       │   ├── security.rs   # Open port security analysis
-│   │       │   ├── router_vuln.rs # Router vulnerability detection
-│   │       │   └── camera_detect.rs # IP camera detection
-│   │       ├── fingerprint/
-│   │       │   ├── mod.rs        # identify_device + fingerprint_all
-│   │       │   ├── oui.rs        # MAC OUI vendor database (~26K entries)
-│   │       │   ├── ports.rs      # Port-based device classification
-│   │       │   └── banner.rs     # Service banner parsing
-│   │       ├── network/
-│   │       │   ├── mod.rs        # Re-exports all submodules
-│   │       │   ├── monitor.rs    # NetworkMonitor (event detection)
-│   │       │   ├── speed.rs      # Cloudflare CDN speed test
-│   │       │   ├── latency.rs    # Latency measurement
-│   │       │   ├── dns_bench.rs  # DNS resolver benchmark
-│   │       │   ├── traceroute.rs # ICMP/UDP traceroute
-│   │       │   ├── blocker.rs    # ARP-based device blocking
-│   │       │   ├── isp_bench.rs  # ISP benchmark (download/upload/ping)
-│   │       │   ├── bandwidth.rs  # Interface bandwidth stats
-│   │       │   ├── health.rs     # Network health check (DNS, gateway, internet)
-│   │       │   ├── notify.rs     # SMTP email notifications
-│   │       │   ├── insights.rs   # AI-style network insights
-│   │       │   └── wol.rs        # Wake-on-LAN magic packet
-│   │       ├── storage/
-│   │       │   ├── mod.rs
-│   │       │   └── db.rs         # SQLite database (8 tables)
-│   │       └── platform/
-│   │           ├── mod.rs        # get_interfaces() + mask_from_prefix()
-│   │           ├── linux.rs      # /proc/net/route gateway parsing
-│   │           ├── macos.rs      # netstat-based gateway detection
-│   │           └── windows.rs    # ipconfig-based gateway detection
-│   └── openfing-ffi/             # C-ABI FFI bridge for mobile
-│       ├── Cargo.toml            # crate-type = ["cdylib", "staticlib"]
+│   └── openfing-core/            # Platform-agnostic core library
+│       ├── Cargo.toml
+│       ├── data/oui.txt          # Full IEEE OUI vendor database (~40k prefixes)
+│       ├── tests/fixtures/       # X.509 certificate test fixture
 │       └── src/
-│           └── lib.rs            # #[no_mangle] extern "C" functions
-├── apps/
-│   ├── desktop/                  # Tauri v2 desktop application
-│   │   ├── package.json          # npm dependencies (React, Vite)
-│   │   ├── vite.config.ts
-│   │   ├── src/                  # React + TypeScript frontend
-│   │   │   ├── main.tsx
-│   │   │   ├── App.tsx
-│   │   │   ├── types.ts          # TypeScript type definitions
-│   │   │   ├── context/
-│   │   │   │   └── ScanContext.tsx
-│   │   │   ├── pages/            # 19 page components
-│   │   │   │   ├── Dashboard.tsx
-│   │   │   │   ├── Devices.tsx
-│   │   │   │   ├── DeviceDetail.tsx
-│   │   │   │   ├── SpeedTest.tsx
-│   │   │   │   ├── Security.tsx
-│   │   │   │   ├── TraceroutePage.tsx
-│   │   │   │   ├── Topology.tsx
-│   │   │   │   ├── DnsBenchmark.tsx
-│   │   │   │   ├── HealthCheck.tsx
-│   │   │   │   ├── History.tsx
-│   │   │   │   ├── Insights.tsx
-│   │   │   │   ├── IspBenchmark.tsx
-│   │   │   │   ├── ParentalControls.tsx
-│   │   │   │   ├── Presence.tsx
-│   │   │   │   ├── Settings.tsx
-│   │   │   │   ├── Timeline.tsx
-│   │   │   │   └── ...
-│   │   │   └── utils/
-│   │   │       └── theme.ts
-│   │   └── src-tauri/            # Tauri Rust backend
-│   │       ├── Cargo.toml        # Depends on openfing-core
-│   │       ├── build.rs
-│   │       ├── tauri.conf.json
-│   │       └── src/
-│   │           ├── main.rs       # App setup, tray icon, background monitor
-│   │           └── commands/
-│   │               ├── mod.rs
-│   │               ├── scanner.rs  # 25+ Tauri commands
-│   │               ├── network.rs  # speed test, traceroute, DNS, etc.
-│   │               ├── settings.rs # AppSettings read/write
-│   │               └── rpc.rs      # Axum HTTP RPC server
-│   └── mobile/                   # Flutter mobile application
-│       ├── pubspec.yaml          # Flutter dependencies
-│       ├── lib/
-│       │   ├── main.dart
-│       │   ├── app.dart
-│       │   ├── bridge/
-│       │   │   └── native_bridge.dart  # dart:ffi bindings
-│       │   ├── models/
-│       │   │   └── device.dart
-│       │   ├── pages/            # 5 page components
-│       │   │   ├── dashboard_page.dart
-│       │   │   ├── devices_page.dart
-│       │   │   ├── device_detail_page.dart
-│       │   │   ├── speed_test_page.dart
-│       │   │   └── settings_page.dart
-│       │   ├── providers/        # Provider state management
-│       │   │   ├── scan_provider.dart
-│       │   │   └── settings_provider.dart
-│       │   └── services/
-│       │       └── scanner_service.dart
-│       ├── android/              # Android platform project
-│       └── ios/                  # iOS platform project
+│           ├── lib.rs
+│           ├── model/            # Device, NetworkInterface, Port, Insight...
+│           ├── scanner/          # arp, icmp, port, tls_probe, mdns, upnp,
+│           │                     # ssdp, dhcp, netbios, snmp, http_probe,
+│           │                     # dns, security, router_vuln, camera_detect, privacy
+│           ├── fingerprint/      # oui, ports, banner, vendor/model inference
+│           ├── network/          # monitor, speed, dns_bench, traceroute,
+│           │                     # health, wifi, blocker, bandwidth, quality,
+│           │                     # insights, notify, wol, isp_bench
+│           ├── storage/          # SQLite (12 tables)
+│           ├── platform/         # interfaces + gateway detection
+│           ├── monitor.rs        # background monitor + automation/schedules
+│           ├── state.rs          # ScannerState, merge logic, elevation
+│           ├── settings.rs       # AppSettings + atomic persistence
+│           └── api/              # optional localhost Axum REST API
+├── src/                          # Shared React + TypeScript UI
+│   ├── components/               # AdaptiveSelect, PullToRefresh, IpAddress,
+│   │                             # deviceColumns, vendorBrandData, icons, Logo...
+│   ├── context/ScanContext.tsx
+│   ├── pages/                    # 21 pages (Dashboard, Devices, Security...)
+│   ├── i18n/locales/             # en, zh-CN, zh-TW, ja, ko
+│   ├── styles/global.css
+│   └── utils/platform.ts         # isAndroid detection
+├── public/
+│   ├── logo.svg                  # App logo
+│   └── vendors/                  # Packaged raster vendor logos
+├── src-tauri/
+│   ├── Cargo.toml                # Tauri backend (desktop + Android)
+│   ├── tauri.conf.json
+│   ├── icons/                    # Generated desktop/mobile icons
+│   └── gen/android/              # Android project
+│       └── app/src/main/java/com/openfing/desktop/
+│           ├── MainActivity.kt   # Edge-to-edge bars, WebView setup, WiFi init
+│           └── WifiHelper.kt     # WifiManager scan/BSSID via JNI
+├── index.html                    # Vite entry + splash screen
+├── package.json                  # React/Vite/Tauri CLI/simple-icons
 └── docs/                         # Docusaurus documentation site
 ```
 
 ## Cargo Workspace Configuration
-
-The root `Cargo.toml` defines the workspace and shared dependency versions. Every member crate uses `workspace = true` to inherit versions, avoiding duplication and version drift.
 
 ```toml
 [workspace]
 resolver = "2"
 members = [
     "crates/openfing-core",
-    "crates/openfing-ffi",
     "src-tauri",
 ]
 
@@ -150,134 +75,59 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/openfing/openfing"
-
-[workspace.dependencies]
-openfing-core = { path = "crates/openfing-core" }
-tokio = { version = "1", features = ["full"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-anyhow = "1"
-thiserror = "1"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-axum = "0.7"
-reqwest = { version = "0.12", features = ["rustls-tls"], default-features = false }
-libc = "0.2"
 ```
 
-**Key points:**
-
-- `openfing-core` is a path dependency available to all workspace members.
-- `tokio` with `features = ["full"]` provides the async runtime for the scanner, RPC server, and background monitor.
-- `serde` with `derive` enables `#[derive(Serialize, Deserialize)]` on all model types.
-- `reqwest` uses `rustls-tls` (not `native-tls`) to avoid OpenSSL system dependency issues on Linux and cross-compilation targets.
+Key shared dependencies are defined at the workspace level (`tokio`, `serde`, `anyhow`, `tracing`, `reqwest` with rustls, `libc`). Core-only dependencies include `pnet`, `surge-ping`, `trust-dns-resolver`, `mdns-sd`, `rusqlite`, `lettre`, `axum` and `chrono`.
 
 ## How Tauri Integrates with the Workspace
 
-The Tauri backend at `src-tauri` is a workspace member. Its `Cargo.toml` declares:
+`src-tauri` depends on `openfing-core` as a path dependency. On startup (`src-tauri/src/lib.rs`):
 
-```toml
-[dependencies]
-openfing-core.workspace = true
-tauri = { version = "2", features = ["tray-icon"] }
-# ... other deps
-```
+1. Initializes reloadable tracing with the configured log level.
+2. Creates `ScannerState` with the app config directory and loads `settings.json`.
+3. Registers 54 Tauri commands across `commands::{scan, scanner, network, security, database, settings, automation}`.
+4. Spawns the background monitor task.
+5. Optionally starts the localhost REST API when `api_enabled` is true.
+6. Sets up the system tray icon on desktop.
 
-Tauri's build system (`tauri-build`) compiles the Rust backend into a binary that embeds the React frontend as static assets. The `main.rs` file:
+The frontend calls commands with `invoke()` from `@tauri-apps/api/core`. Tauri serializes arguments/returns as JSON automatically.
 
-1. Creates a `ScannerState` (shared state container).
-2. Registers 40+ Tauri commands via `invoke_handler`.
-3. Starts the background network monitor via `tauri::async_runtime::spawn`.
-4. Starts the Axum HTTP RPC server on a dedicated thread.
-5. Sets up the system tray icon.
+## Android Integration
 
-The frontend communicates with the backend via `window.__TAURI__.core.invoke('command_name', { args })`, which is a JSON-over-IPC call into the Rust process.
+Android uses the same `src/` frontend and `src-tauri` backend. The Android-specific pieces live in `src-tauri/gen/android`:
 
-## How Flutter Connects via FFI
+- Gradle builds the Rust library for Android ABIs and packages it as a JNI `.so`.
+- `WifiHelper.connectedBssid` / `WifiHelper.scan` are exposed to Rust over JNI (`src-tauri/src/lib.rs` exports `JNI_OnLoad`).
+- Release builds enable R8 minification; `proguard-rules.pro` keeps `MainActivity` and `WifiHelper` native-call targets.
+- The UI detects Android at runtime and switches to touch-optimized layouts (bottom navigation, bottom-sheet selects, pull-to-refresh).
 
-The mobile app does not depend on the Cargo workspace directly. Instead, it uses `openfing-ffi`, which produces a C-compatible shared library:
-
-| Target | Output |
-|--------|--------|
-| Android | `libopenfing_ffi.so` (loaded via `DynamicLibrary.open`) |
-| iOS | `openfing_ffi.framework/openfing_ffi` |
-| Linux (desktop dev) | `libopenfing_ffi.so` |
-
-The FFI crate's `crate-type = ["cdylib", "staticlib"]` produces both library formats. The `staticlib` is used by iOS (which prefers static linking), while `cdylib` is used by Android and Linux.
-
-On the Dart side, `NativeBridge` in `bridge/native_bridge.dart` uses `dart:ffi` to look up each `#[no_mangle] extern "C"` function by name. All functions accept and return `*mut c_char` (JSON strings), keeping the FFI surface minimal — no complex struct marshalling is needed.
-
-Heavy operations (scan, speed test) are wrapped in `compute()` to run on a background Dart isolate, preventing UI jank.
-
-## Shared Dependencies
-
-These dependencies are defined at the workspace level and inherited by all Rust crates:
-
-| Dependency | Used By | Purpose |
-|-----------|---------|---------|
-| `tokio` | core, ffi, desktop | Async runtime for scanning, monitoring, RPC |
-| `serde` + `serde_json` | core, ffi, desktop | JSON serialization for all data exchange |
-| `anyhow` | core, ffi, desktop | Error handling with context |
-| `thiserror` | core | Typed error enums |
-| `tracing` | core, ffi, desktop | Structured logging |
-| `tracing-subscriber` | ffi, desktop | Log output configuration |
-| `axum` | desktop | HTTP RPC server |
-| `reqwest` | core, desktop | HTTP client for speed tests |
-| `libc` | core, desktop | Raw system calls (traceroute sockets) |
-
-**Core-only dependencies** (not shared with desktop/ffi):
-
-| Dependency | Purpose |
-|-----------|---------|
-| `pnet` | Raw ARP packet construction and network interface enumeration |
-| `surge-ping` | ICMP ping with TTL support |
-| `trust-dns-resolver` | Async DNS resolution (reverse lookups, benchmarks) |
-| `mdns-sd` | mDNS service discovery |
-| `rusqlite` | SQLite database access (bundled) |
-| `lettre` | SMTP email notifications |
-
-## Build Order and Dependency Graph
+## Build Order
 
 <Mermaid chart={`graph TB
     Core["openfing-core<br/>(crates/openfing-core)"]
-    FFI["openfing-ffi<br/>(crates/openfing-ffi)"]
-    Desktop["openfing-desktop<br/>(src-tauri)"]
-    Frontend["Desktop Frontend<br/>(. — npm)"]
-    Mobile["Mobile App<br/>(apps/mobile — Flutter)"]
+    Backend["Tauri Backend<br/>(src-tauri)"]
+    Frontend["Shared React UI<br/>(. — npm/Vite)"]
+    DesktopArtifact["Desktop binary"]
+    AndroidArtifact["Android APK"]
 
-    Core --> FFI
-    Core --> Desktop
-    FFI --> Mobile
-    Desktop --> Frontend
+    Core --> Backend
+    Frontend --> DesktopArtifact
+    Frontend --> AndroidArtifact
+    Backend --> DesktopArtifact
+    Backend --> AndroidArtifact`} />
 
-    style Core fill:#f9f,stroke:#333
-    style FFI fill:#bbf,stroke:#333
-    style Desktop fill:#bfb,stroke:#333
-    style Frontend fill:#ffb,stroke:#333
-    style Mobile fill:#fbf,stroke:#333`} />
+1. `openfing-core` compiles first (no internal dependencies).
+2. `npm install` / `npm run build` builds the shared frontend into `dist/`.
+3. `npx tauri build` embeds `dist/` into the desktop binary.
+4. `npx tauri android build --apk` compiles the Rust backend for Android, packages `dist/` and the JNI library into an APK.
 
-Build order:
+## Verification Commands
 
-1. **`openfing-core`** compiles first — no internal dependencies.
-2. **`openfing-ffi`** and **`openfing-desktop`** compile in parallel — both depend only on `openfing-core`.
-3. **Desktop frontend** (`npm run build`) produces static assets that Tauri embeds at build time.
-4. **Mobile app** links against the pre-built `libopenfing_ffi.so` / framework at compile time.
-
-## CI Pipeline
-
-<Mermaid chart={`graph LR
-    Push["git push"] --> Lint["Lint + Format<br/>cargo fmt --check<br/>cargo clippy"]
-    Lint --> Test["rust-test<br/>cargo test --workspace"]
-    Test --> DesktopBuild["desktop-build<br/>cargo tauri build"]
-    Test --> FlutterTest["flutter-test<br/>flutter test"]
-    DesktopBuild --> Artifacts["Release Artifacts<br/>(.dmg, .msi, .AppImage)"]
-    FlutterTest --> APK["Android APK<br/>flutter build apk"]`} />
-
-**Pipeline stages:**
-
-1. **Lint + Format** — `cargo fmt --check` and `cargo clippy --workspace` catch style violations and common mistakes.
-2. **rust-test** — `cargo test --workspace` runs unit and integration tests for `openfing-core`, `openfing-ffi`, and `openfing-desktop`.
-3. **desktop-build** — `cargo tauri build` produces platform installers (`.dmg` on macOS, `.msi` on Windows, `.AppImage`/`.deb` on Linux). Depends on `rust-test` passing.
-4. **flutter-test** — `flutter test` runs Dart unit tests for the mobile app. Runs in parallel with `desktop-build`.
-5. **Artifacts** — Release binaries are published as GitHub Release assets.
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p openfing-core
+npx tsc --noEmit
+npm test
+npm run build
+```

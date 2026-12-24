@@ -98,7 +98,7 @@ A network scan is the core operation. It can be triggered three ways: clicking "
 **Phase 5 — Fingerprinting** (`fingerprint::fingerprint_all`):
 - Runs after all scan phases complete.
 - Three-layer classification:
-  1. **OUI vendor** — looks up the MAC prefix in a 26K-entry vendor database. Unambiguous vendors (Cisco -> Router, Hikvision -> Camera) are classified immediately.
+  1. **OUI vendor** — looks up the MAC prefix in the 40k+ entry IEEE OUI database (`data/oui.txt`, with curated overrides). Unambiguous vendors (Cisco -> Router, Hikvision -> Camera) are classified immediately.
   2. **Open ports** — maps port combinations to device types (e.g., port 80+443 -> Server, port 9100 -> Printer).
   3. **Service banners** — parses banner strings from open ports for additional clues.
 
@@ -207,11 +207,11 @@ The `SpeedTestResult` is persisted to the `speed_tests` table, enabling historic
 
 ## RPC Flow
 
-External tools can control OpenFing over HTTP. The Axum RPC server listens on `localhost:9821` (configurable via `OPENFING_RPC_PORT` environment variable).
+External tools can read scan state and trigger scans over HTTP when the optional REST API is enabled in Settings. It binds to `127.0.0.1` on `api_port` (default `9821`) and supports an optional `X-API-Key`.
 
 <Mermaid chart={`sequenceDiagram
     participant Client as External Client<br/>(curl, script, automation)
-    participant Axum as Axum RPC Server<br/>(localhost:9821)
+    participant Axum as Optional REST API<br/>(127.0.0.1:9821)
     participant Handler as RPC Handler
     participant Core as openfing-core
     participant DB as SQLite Database

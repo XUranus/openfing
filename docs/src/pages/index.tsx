@@ -101,7 +101,7 @@ function HomepageHeader() {
           <div className={styles.feature}>
             <span className={styles.featureIcon}><Icon name="shield" size={36} /></span>
             <h3>Security Scanning</h3>
-            <p>Port scanning, camera detection, vulnerability assessment</p>
+            <p>Port scanning, TLS certificate fingerprints, camera detection, vulnerability assessment</p>
           </div>
           <div className={styles.feature}>
             <span className={styles.featureIcon}><Icon name="chart" size={36} /></span>
@@ -111,7 +111,7 @@ function HomepageHeader() {
           <div className={styles.feature}>
             <span className={styles.featureIcon}><Icon name="monitor" size={36} /></span>
             <h3>Cross-Platform</h3>
-            <p>Desktop (Tauri) + Mobile (Flutter) with shared Rust core</p>
+            <p>Desktop + Android (Tauri v2) sharing one React UI and Rust core</p>
           </div>
         </div>
         <div className={styles.buttons}>

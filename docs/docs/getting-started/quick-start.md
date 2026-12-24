@@ -21,9 +21,9 @@ After completing the [Installation](./installation.md) guide, start the app:
 npm run dev
 ```
 
-The Tauri window opens showing the **Dashboard** -- your central hub for network monitoring.
+For the full desktop app use `npx tauri dev`; on Android use `npx tauri android dev` or install the built APK. The app opens on the **Dashboard** -- your central hub for network monitoring.
 
-> **What you see:** The Dashboard displays a summary card area at the top (total devices, online count, network health) and a "Scan" button. If this is your first launch, the device list is empty.
+> **What you see:** The Dashboard displays KPI cards (total devices, online, unknown vendor, interfaces), interface selector, Scan button, and a Recent Devices table matching the Devices page style. If this is your first launch, the device list may be empty.
 
 ## Run Your First Scan
 
@@ -44,10 +44,10 @@ The Tauri window opens showing the **Dashboard** -- your central hub for network
     ARP --> ICMP["ICMP Ping Sweep<br/>Measure RTT, OS guess from TTL"]
     ICMP --> DNS["Reverse DNS<br/>Resolve hostnames"]
     DNS --> MDNS["mDNS Discovery<br/>Find AirPlay, Chromecast, etc."]
-    MDNS --> GATEWAY["Mark Gateway Device"]
-    GATEWAY --> FINGER["Fingerprinting<br/>Classify by MAC vendor, ports, banners"]
-    FINGER --> PORTS["Port Scan<br/>Probe open ports on each host"]
-    PORTS --> STORE["Persist to SQLite<br/>Update device list"]
+    MDNS --> ENRICH["DHCP + SSDP/UPnP + Port Scan<br/>HTTP / TLS cert / SNMP / NetBIOS"]
+    ENRICH --> GATEWAY["Mark Gateway Device"]
+    GATEWAY --> FINGER["Fingerprinting<br/>OUI + TLS/UPnP + ports + banners"]
+    FINGER --> STORE["Persist to SQLite<br/>Update device list"]
 
     style START fill:#e8f5e9,stroke:#388e3c
     style FINGER fill:#fff3e0,stroke:#f57c00
@@ -55,14 +55,14 @@ The Tauri window opens showing the **Dashboard** -- your central hub for network
 
 The scanner performs these steps in sequence:
 
-1. **ARP Scan** -- Broadcasts ARP requests across your subnet to discover active hosts. This is the fastest and most reliable local discovery method.
-2. **ICMP Ping Sweep** -- Pings every IP in the subnet to catch devices missed by ARP. Measures round-trip time and guesses the operating system from the TTL value.
-3. **Reverse DNS** -- Queries your DNS server for hostnames of discovered IPs.
-4. **mDNS Discovery** -- Listens for multicast DNS announcements (Apple AirPlay, Google Chromecast, printer services, etc.).
-5. **Gateway Marking** -- Identifies and flags your router/gateway device.
-6. **Fingerprinting** -- Classifies each device by its MAC vendor (OUI lookup), open ports, and service banners.
-7. **Port Scanning** -- Probes common ports (24 by default, or 72 in extended mode) on each host to identify running services.
-8. **Persistence** -- Saves all results to the SQLite database at `~/.config/openfing/openfing.db`.
+1. **Discovery** -- Raw ARP scan when permitted (Linux capabilities/root); otherwise rootless UDP/TCP probing and ARP cache reads. On Android, SELinux blocks ARP table access, so rootless probing is always used.
+2. **ICMP Sweep** -- Pings every IP to catch devices missed by ARP/rootless probes and estimates OS from TTL.
+3. **Reverse DNS** -- Resolves hostnames.
+4. **mDNS Discovery** -- Browses 24 service types (AirPlay, Chromecast, printers/IPP, HomeKit, ESPHome, Matter, etc.) for hostname, model, vendor and optional MAC hints.
+5. **DHCP + SSDP/UPnP** -- Enriches model, manufacturer and friendly name.
+6. **Port Scan + Probes** -- TCP/UDP ports (24 default, 72 extended) plus NetBIOS, SNMP, HTTP title/server and HTTPS certificate Subject/Issuer inspection.
+7. **Fingerprinting** -- Combines OUI vendor lookup, TLS/UPnP/mDNS model hints, ports, banners, hostnames and gateway/behavior heuristics.
+8. **Persistence** -- Saves results to SQLite in the app config directory (`~/.config/com.openfing.desktop/openfing.db` on Linux).
 
 ## Understanding the Device List
 
@@ -70,13 +70,13 @@ After a scan, the device list shows every discovered host. Each row contains:
 
 | Column | Description |
 |--------|-------------|
-| **IP Address** | The device's IPv4 address on your local network (e.g., `192.168.1.42`) |
-| **MAC Address** | The hardware address, used for vendor lookup (e.g., `AA:BB:CC:DD:EE:FF`) |
-| **Hostname** | The device name from DNS, mDNS, or NetBIOS (e.g., `LivingRoom-TV`) |
-| **Vendor** | The manufacturer identified from the MAC OUI database (e.g., `Apple`, `Samsung`) |
-| **Device Type** | Auto-classified type: Router, Desktop, Laptop, Smartphone, Tablet, SmartTV, Printer, IoT, Camera, GameConsole, Server, NetworkDevice, or Unknown |
-| **Status** | Online (green), Offline (gray), or Unknown |
-| **RTT** | Round-trip latency in milliseconds |
+| **Type icon** | Router, Desktop, Laptop, Smartphone, TV, Printer, Camera, etc. |
+| **Hostname / Name** | Custom name, device model, or hostname; falls back to non-bold MAC on desktop or IP on Android when no name exists |
+| **IP Address** | IPv4 address; the host/device number is bolded according to the selected interface's netmask (e.g. `192.168.2.`**`1`** under /24) |
+| **MAC Address** | Desktop column from ARP cache/mDNS; often unavailable on Android |
+| **Vendor** | Real vendor logo + name when recognized; blank/dash when unknown |
+| **OS** | OS guess with icon (desktop) |
+| **Status** | Offline devices are dimmed at row level (no separate status column) |
 
 :::tip
 Devices are classified automatically through a three-stage fingerprinting pipeline: MAC vendor lookup, port-based classification, and banner analysis. If a device shows as "Unknown," it may help to run an extended port scan for better identification.
@@ -176,7 +176,7 @@ A chronological feed of network events: new devices appearing, devices going off
 
 ### Insights
 
-AI-powered analysis of your network health, unusual patterns, and optimization suggestions.
+Rule-based analysis of network security, performance, reliability and optimization opportunities, fully localized in 5 languages.
 
 ### History
 

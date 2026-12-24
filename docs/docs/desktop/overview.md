@@ -8,16 +8,16 @@ import Mermaid from '@site/src/components/Mermaid';
 
 # Desktop App Overview
 
-OpenFing Desktop is a native network scanner and monitoring application built with **Tauri v2**, combining a Rust backend with a React frontend. It provides real-time device discovery, port scanning, security analysis, and network health diagnostics -- all from a single lightweight binary.
+OpenFing Desktop is a native network scanner and monitoring application built with **Tauri v2**, combining a Rust backend (`src-tauri` + `openfing-core`) with a shared React/TypeScript frontend (`src/`). The same frontend is also used by the Android app.
 
 ## Architecture
 
 <Mermaid chart={`graph TB
     subgraph "Frontend (Webview)"
         React["React 18 + TypeScript"]
-        Router["react-router-dom v6"]
+        Router["react-router-dom v6 (HashRouter)"]
         ScanCtx["ScanContext (state)"]
-        Pages["16 Pages"]
+        Pages["21 Pages"]
         React --> Router
         React --> ScanCtx
         Router --> Pages
@@ -28,11 +28,11 @@ OpenFing Desktop is a native network scanner and monitoring application built wi
     end
 
     subgraph "Backend (Rust)"
-        Cmds["Tauri Commands (37+)"]
+        Cmds["Tauri Commands (54)"]
         State["ScannerState"]
         Monitor["Background Monitor"]
         Tray["System Tray"]
-        RPC["RPC Server :9821"]
+        API["Optional REST API (127.0.0.1:9821)"]
         DB["SQLite Database"]
         Core["openfing-core crate"]
     end
@@ -44,147 +44,97 @@ OpenFing Desktop is a native network scanner and monitoring application built wi
     Monitor --> State
     Monitor --> DB
     Cmds --> DB
-    RPC --> Cmds
+    API --> State
     Tray --> Cmds`} />
 
 ## Why Tauri v2?
 
-Tauri was chosen over Electron and native GUI frameworks for several reasons:
-
 | Factor | Tauri | Electron |
 |--------|-------|----------|
-| Binary size | ~10-15 MB | ~150+ MB |
-| Memory usage | ~30-50 MB | ~150+ MB |
-| Runtime | System webview (WebView2/Webkit) | Bundled Chromium |
-| Backend language | Rust (native performance) | Node.js |
-| Security | Fine-grained IPC permissions | Full Node.js access |
-| OS integration | System tray, file access, raw sockets | Limited without native modules |
-
-Tauri's architecture means OpenFing uses the operating system's native web renderer rather than bundling a browser engine, resulting in a significantly smaller footprint. The Rust backend provides direct access to raw sockets for ARP scanning, which would be difficult or impossible from a pure JavaScript environment.
+| Binary size | ~10–15 MB | ~150+ MB |
+| Memory usage | ~30–50 MB | ~150+ MB |
+| Runtime | System webview (WebKitGTK/WebView2/WebKit) | Bundled Chromium |
+| Backend language | Rust | Node.js |
+| Mobile support | Tauri v2 Android reuses the same UI/backend | Separate stack |
 
 ## Frontend Stack
 
-The frontend is a single-page application located at `src/`:
+Located at `src/`:
 
-- **React 18** -- Component-based UI with hooks
-- **TypeScript** -- Type-safe development with interfaces that mirror Rust structs
-- **Vite** -- Fast dev server and optimized production builds
-- **react-router-dom v6** -- Hash-based routing (`HashRouter`) for Tauri compatibility
-- **lucide-react** -- Icon library used across all pages
-- **@tauri-apps/api** -- IPC bridge (`invoke` function) to call Rust commands
+- **React 18 + TypeScript + Vite**
+- **react-router-dom v6** with `HashRouter`
+- **lucide-react** icons + **Simple Icons**/official brand logos for vendors and OS
+- **@tauri-apps/api** (`invoke`) for IPC
+- **framer-motion** for page/card transitions
+- Built-in typed i18n with 5 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`)
 
-The frontend maintains 19 TSX page components. Global scan state is provided through a React Context (`ScanContext`) that wraps the entire application, giving every page access to devices, interfaces, scanning status, and notifications.
+Global state lives in `src/context/ScanContext.tsx` (devices, interfaces, scanning/progress, notifications, permission state). Shared table columns are in `src/components/deviceColumns.tsx`; shared UI atoms include `AdaptiveSelect`, `PullToRefresh`, `IpAddress`, `GlassTable`, `Logo`.
 
 ## Backend Stack
 
-The backend is a Rust application at `src-tauri/`:
+Located at `src-tauri/`:
 
-- **Tauri commands** -- 37 registered commands across 4 modules (`scanner`, `network`, `settings`, `rpc`)
-- **Background monitor** -- A tokio async task that periodically scans the network, detects device state changes, persists results to SQLite, auto-blocks unknown devices, and enforces parental control schedules
-- **RPC server** -- An Axum HTTP server on `localhost:9821` that mirrors all Tauri commands as REST endpoints, enabling external tools and scripts to control OpenFing
-- **System tray** -- Scan, Show, and Quit menu items with tooltip
-- **openfing-core** -- Shared Rust crate providing ARP scanning, port scanning, device fingerprinting, OUI MAC vendor lookup, and network monitoring
+- **54 registered Tauri commands** across 7 modules:
+  - `scan.rs` (12) — permissions, interfaces, scan network/host, progress, cancel, monitor events, custom/UDP ports, DHCP leases
+  - `scanner.rs` (1) — `request_elevation`
+  - `network.rs` (15) — speed test, DNS, traceroute, health, quality score, ISP benchmark, WOL, insights, WiFi, bandwidth, outages, MAC vendor lookup
+  - `security.rs` (5) — security findings, router vulns, camera findings, privacy findings, router security scores
+  - `database.rs` (13) — history, timeline, presence, blocking, schedules, custom fields
+  - `settings.rs` (3) — get/save settings, dynamic log level
+  - `automation.rs` (5) — automation rules CRUD/toggle
+- **Background monitor** (`openfing-crate::monitor`) — periodic scans when `auto_scan_interval_secs > 0`; event detection, notifications, automation actions, auto-block and parental schedule/daily-limit enforcement.
+- **Optional REST API** (`openfing-core::api`) — Axum server on `127.0.0.1:9821`, disabled by default, optional `X-API-Key` auth; see [REST Server](./rpc-server.md).
+- **System tray** — Scan, Show, Quit.
+- **`openfing-core`** — shared scanner, TLS/mDNS/UPnP probes, 40k+ OUI DB, fingerprinting, diagnostics and SQLite storage.
 
-## Frontend-Backend Communication
-
-Communication between the React frontend and the Rust backend happens through Tauri's IPC mechanism. The frontend calls `invoke()` from `@tauri-apps/api/core`, and Tauri routes the call to the corresponding Rust function:
+## Frontend–Backend Communication
 
 ```typescript
-// Frontend (TypeScript)
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from "@tauri-apps/api/core";
 
-const devices = await invoke<Device[]>('scan_network', {
+const devices = await invoke<Device[]>("scan_network", {
   interface: selectedInterface,
 });
 ```
 
 ```rust
-// Backend (Rust)
 #[tauri::command]
-async fn scan_network(
+pub async fn scan_network(
     interface: NetworkInterface,
-    state: State<'_, ScannerState>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<Device>, String> {
-    // ... ARP scan, fingerprinting, persistence
-    Ok(devices)
+    openfing_core::state::scan_network_inner(interface, &state.scanner).await
 }
 ```
 
-Tauri serializes arguments and return values as JSON automatically. Rust `Result::Err` values become JavaScript exceptions that the frontend catches with `try/catch`.
+Arguments/returns are serialized as JSON automatically; Rust `Err` becomes a rejected promise.
+
+## Permissions
+
+On Linux desktop, `check_scan_permissions` checks for `AF_PACKET` raw socket access. If missing, a shared `ElevationBanner` appears on Dashboard and Devices; clicking **Grant Permission** runs `pkexec setcap cap_net_raw,cap_net_admin+ep <binary>` and automatically restarts the app so capabilities take effect. Permission is checked once at app startup, so switching tabs does not re-prompt. Rootless fallback scanning works even without elevation.
 
 ## Build and Development
 
-### Prerequisites
-
-- **Rust** toolchain (stable, via rustup)
-- **Node.js** 18+ and npm
-- **System dependencies** (Linux): `webkit2gtk-4.1`, `libappindicator3`, `librsvg2`
-
-### Development
-
 ```bash
-# Install frontend dependencies
 npm install
-
-# Run the desktop app in development mode (hot-reload frontend)
-npm run tauri dev
+npx tauri dev       # desktop dev
+npx tauri build     # production build
 ```
-
-### Production Build
-
-```bash
-# Build optimized binary
-npm run tauri build
-```
-
-The build output is a platform-specific binary (e.g., `.deb` and `.AppImage` on Linux, `.dmg` on macOS, `.msi` on Windows).
 
 ### Project Structure
 
 ```
 ./
-  src/                    # React frontend
-    App.tsx               # Router + layout + sidebar
-    main.tsx              # React entry point
-    types.ts              # TypeScript interfaces (mirror Rust structs)
-    context/
-      ScanContext.tsx      # Global scan state provider
-    pages/                # 16 page components
-      Dashboard.tsx
-      Devices.tsx
-      DeviceDetail.tsx
-      Topology.tsx
-      Presence.tsx
-      Timeline.tsx
-      SpeedTest.tsx
-      Security.tsx
-      Insights.tsx
-      History.tsx
-      DnsBenchmark.tsx
-      TraceroutePage.tsx
-      HealthCheck.tsx
-      ParentalControls.tsx
-      IspBenchmark.tsx
-      Settings.tsx
-    styles/
-      global.css
-  src-tauri/              # Rust backend
-    src/
-      main.rs             # App entry, command registration, tray, monitor
-      commands/
-        mod.rs            # Module declarations
-        scanner.rs        # 28 scan/device/blocking commands
-        network.rs        # 7 network utility commands
-        settings.rs       # 2 settings commands
-        rpc.rs            # Axum HTTP RPC server (37 endpoints)
-    scripts/              # Helper scripts (e.g., set-caps.sh for elevation)
-    Cargo.toml
-
-crates/
-  openfing-core/          # Shared core library
-    src/
-      scanner/            # ARP scanning, ICMP, port scanning
-      network/            # Monitor, bandwidth, DNS benchmark, blocker
-      fingerprint/        # OUI vendor lookup, device type detection
-      storage/            # SQLite database layer
+  src/                    # Shared React frontend
+    App.tsx               # Router + sidebar/bottom nav
+    context/ScanContext.tsx
+    components/           # AdaptiveSelect, IpAddress, deviceColumns, icons...
+    pages/                # 21 pages
+    i18n/locales/         # en, zh-CN, zh-TW, ja, ko
+    styles/global.css
+  src-tauri/              # Tauri Rust backend
+    src/lib.rs            # Command registration, setup, monitor, JNI_OnLoad
+    src/commands/         # scan, scanner, network, security, database, settings, automation
+    gen/android/          # Android project (Kotlin WifiHelper/MainActivity)
+  crates/openfing-core/   # Shared core library
 ```

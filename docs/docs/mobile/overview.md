@@ -1,256 +1,151 @@
 ---
 sidebar_position: 1
-title: Mobile App Overview
-description: Flutter-based mobile app architecture, state management, pages, and build instructions.
+title: Android App Overview
+description: Tauri v2 Android app architecture, shared UI, native WiFi bridge, permissions and build steps.
 ---
 
 import Mermaid from '@site/src/components/Mermaid';
 
 
-# Mobile App Overview
+# Android App Overview
 
-The OpenFing mobile app is a **Flutter 3** application that provides network scanning, device discovery, speed testing, and settings management on Android and iOS. It connects to the Rust core through a hand-written FFI bridge using `dart:ffi`.
+The OpenFing Android app is a **Tauri v2 mobile** application that reuses the same React + TypeScript UI (`src/`) and Rust backend (`src-tauri/`) as the desktop app. Android-specific code is limited to a small Kotlin layer for system UI integration and `WifiManager` access via JNI.
 
 ## Architecture
 
 <Mermaid chart={`graph TB
-    subgraph "Flutter App"
-        Pages["Pages Layer<br/>Dashboard, Devices, DeviceDetail,<br/>SpeedTest, Settings"]
-        Providers["State Management<br/>ScanProvider, SettingsProvider<br/>(ChangeNotifier + Provider)"]
-        Services["Service Layer<br/>ScannerService<br/>(async wrappers)"]
-        Bridge["FFI Bridge<br/>NativeBridge (singleton)<br/>dart:ffi + DynamicLibrary"]
+    subgraph "Shared React UI (src/)"
+        Pages["21 Pages<br/>Dashboard, Devices, Security, ..."]
+        Ctx["ScanContext<br/>devices, interfaces, scan state"]
+        Platform["platform.ts<br/>isAndroid responsive mode"]
     end
 
-    subgraph "Rust Core (openfing-ffi)"
-        FFI["C-ABI Exports<br/>openfing_init<br/>openfing_scan<br/>openfing_scan_host<br/>openfing_speed_test<br/>openfing_get_interfaces<br/>openfing_free_string"]
-        Core["openfing-core<br/>Scanner, Fingerprint,<br/>Network, Storage"]
+    subgraph "Tauri IPC"
+        Invoke["invoke() commands"]
     end
 
-    Pages -->|Consumer/Read| Providers
-    Providers -->|delegates to| Services
-    Services -->|compute() isolate| Bridge
-    Bridge -->|JSON over C strings| FFI
-    FFI --> Core`} />
+    subgraph "Rust Backend (src-tauri)"
+        Cmds["54 Tauri Commands"]
+        Core["openfing-core<br/>rootless scanner + fingerprint"]
+        Wifi["network::wifi"]
+    end
 
-## Provider Pattern
+    subgraph "Android Native (Kotlin)"
+        Main["MainActivity.kt<br/>edge-to-edge, system bars, zoom off"]
+        Helper["WifiHelper.kt<br/>WifiManager scan + connectedBssid"]
+    end
 
-The app uses the **ChangeNotifier + Provider** pattern. Two providers are registered at the root via `MultiProvider` in `main.dart`:
+    Pages --> Ctx
+    Pages --> Platform
+    Pages --> Invoke
+    Invoke --> Cmds
+    Cmds --> Core
+    Cmds --> Wifi
+    Wifi -->|JNI| Helper
+    Main -->|registerNative| Wifi`} />
 
-### ScanProvider
+## Shared UI with Android Adaptations
 
-Owns all scan-related state:
+All desktop pages are available on Android; the UI detects Android via `isAndroid` in `src/utils/platform.ts`:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `devices` | `List<Device>` | Discovered devices from the last scan |
-| `isScanning` | `bool` | Whether a scan is currently in progress |
-| `error` | `String?` | Last error message, if any |
-| `lastScanTime` | `DateTime?` | Timestamp of the most recent scan |
-| `interfaces` | `List<NetworkInterface>` | Available network interfaces |
-| `selectedInterface` | `NetworkInterface?` | Currently selected interface for scanning |
+- **Bottom navigation** — phone layout shows at most 4 tabs (Dashboard, Devices, Security, More); remaining pages live in the More sheet.
+- **Pull-to-refresh** — data pages support touch pull-to-refresh, and refresh buttons are hidden on Android.
+- **AdaptiveSelect** — native `<select>` is replaced by a custom bottom-sheet picker.
+- **Device list** — two-line rows (hostname/title + IP subtitle with masked host number bold), offline rows dimmed, vendor logo column blank when no logo exists.
+- **Dashboard** — interface dropdown and scan/cancel buttons span the full width.
+- **Topology / Traceroute** — larger node icons and full-width inputs/buttons.
+- **System UI** — status bar is visible above the app (not full-screen immersive), bottom nav respects gesture safe areas, WebView zoom is disabled.
+- **Security page** — uses cached WiFi results instead of blocking on a multi-second scan.
 
-Computed getters:
+## State Management
 
-- `onlineDevices` -- devices with `status == 'Online'`
-- `unknownDevices` -- devices with `status == 'Unknown'`
-- `gateways` -- devices where `isGateway == true`
+`src/context/ScanContext.tsx` owns shared scan state:
 
-### SettingsProvider
+| Field | Description |
+|-------|-------------|
+| `devices` | Last scan results (loaded from backend cache at startup) |
+| `interfaces` / `selectedInterface` | Available interfaces and current selection |
+| `scanning` / `scanMessage` | Scan progress polled from `get_scan_progress` |
+| `needsElevation` | Desktop-only raw-socket permission banner state; Android always has rootless access |
+| `notifications` | Monitor event notifications (new device, offline/online, latency spike) |
 
-Persists user preferences via `SharedPreferences`. Loaded before `runApp()` so settings are available immediately.
+Editable device fields (custom name, notes) are persisted through `update_device_custom_fields`; scanner merges preserve them.
 
-| Setting | Type | Default | Description |
-|---------|------|---------|-------------|
-| `theme` | `String` | `'dark'` | Theme mode: `system`, `light`, or `dark` |
-| `scanTimeoutMs` | `int` | `3000` | Scan timeout in milliseconds |
-| `portConcurrency` | `int` | `200` | Concurrent port scan threads |
-| `autoScanOnStart` | `bool` | `false` | Auto-scan when app launches |
-| `notifyNewDevices` | `bool` | `true` | Notify when new devices appear |
+## Android Scanning Model
 
-### Consumer Pattern
+Android's SELinux policy blocks raw sockets, `/proc/net/arp`, and `ip neigh` for normal apps. OpenFing therefore scans without root:
 
-Pages consume providers using two approaches:
+1. **Discovery** — UDP probes to populate kernel neighbor state, TCP connect probe on common ports, ICMP sweep (DGRAM ICMP).
+2. **Enrichment** — reverse DNS, mDNS (24 service types), DHCP lease files, SSDP/UPnP descriptions, NetBIOS, SNMP, HTTP title/server, HTTPS certificate Subject/Issuer.
+3. **Vendor inference** — MAC OUI when a MAC is available (e.g., mDNS/UPnP `deviceid`), UPnP manufacturer, model/hostname/HTTP/SNMP text hints, TLS certificate organization, Apple lockdownd port `62078`, and connected WiFi AP BSSID OUI via `WifiManager`.
+4. **Limitation** — because client MACs are generally unavailable, Android vendor recognition can be less complete than desktop; the app shows `—`/blank rather than guessing when no evidence exists.
 
-```dart
-// Rebuild on every notifyListeners() call (inside build method)
-Consumer<ScanProvider>(
-  builder: (context, scan, child) {
-    return Text('${scan.devices.length} devices');
-  },
-)
+## Native Android Layer
 
-// One-shot read (inside callbacks or initState)
-final scan = context.read<ScanProvider>();
-scan.startScan();
-```
+### `MainActivity.kt`
 
-## Pages
+- Extends `TauriActivity`.
+- Enables edge-to-edge drawing while keeping status/navigation bars visible with dark/light icon contrast.
+- Calls `WifiHelper.registerNative(this)` so JNI can call static Kotlin methods with a valid class loader.
+- Disables WebView zoom (`setSupportZoom(false)`, `builtInZoomControls = false`, `displayZoomControls = false`).
 
-The app has five pages organized in a bottom navigation bar.
+### `WifiHelper.kt`
 
-### Dashboard
+| Method | Purpose |
+|--------|---------|
+| `registerNative(activity)` | Calls `nativeInit(activity)` to store JavaVM/class/activity refs in Rust |
+| `scan(context)` | Requests location permission if needed, runs `WifiManager.startScan()`, waits for results broadcast, returns JSON (SSID, BSSID, signal, channel, encryption, connected flag) |
+| `connectedBssid(context)` | Returns current AP BSSID from `WifiManager.connectionInfo` without triggering a scan |
 
-`dashboard_page.dart` -- The home screen showing:
+See [Android JNI Bridge](./ffi-bridge.md) for JNI details.
 
-- **4 stat cards**: Total Devices, Online, Unknown, Gateways
-- **Interface dropdown** (appears when multiple interfaces are detected)
-- **Scan button** with loading indicator
-- **Device preview list** showing up to 10 devices with status badges and type icons
-- Error banner when scan fails
+### Permissions (AndroidManifest.xml)
 
-### Devices
+- `INTERNET`
+- `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`
+- `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `NEARBY_WIFI_DEVICES`
 
-`devices_page.dart` -- Full device inventory:
+Location / Nearby WiFi permission is needed for WiFi scan results and BSSID access on Android 6+/13+.
 
-- Search bar filtering by IP, hostname, or vendor
-- Complete device list with `CircleAvatar` icons
-- RTT (round-trip time) display for each device
-- Tap to navigate to device detail
-
-### Device Detail
-
-`device_detail_page.dart` -- Detailed view for a single device (accessed via `/devices/:ip`):
-
-- Network info card (IP, MAC, vendor)
-- Device info card (type, OS guess, status, gateway/local flags)
-- Open Ports card (port number, protocol, state, service)
-- Services card (name, port, version)
-- Re-scans the host for fresh data on page load
-
-### Speed Test
-
-`speed_test_page.dart` -- Internet speed measurement:
-
-- Large circular "Start" button with animated shadow during test
-- 2x2 grid result cards: Download, Upload, Ping, Jitter
-- Server name display
-- Results persist in the database for history tracking
-
-### Settings
-
-`settings_page.dart` -- Configuration screen with sections:
-
-- **Appearance**: Theme dropdown (System, Light, Dark)
-- **Scanning**: Auto-scan toggle, scan timeout slider (1-15s), port concurrency slider (50-500)
-- **Notifications**: New device notification toggle
-- **About**: App version and links
-
-## Material Design 3 Theming
-
-The app uses Material Design 3 with a dark-first color scheme:
-
-```dart
-MaterialApp.router(
-  routerConfig: _router,
-  useMaterial3: true,
-  theme: ThemeData(
-    colorSchemeSeed: const Color(0xFF6366F1), // Indigo
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: const Color(0xFF0F0F14), // Near-black
-  ),
-)
-```
-
-The `Color(0xFF6366F1)` seed generates a full Material 3 color scheme with indigo as the primary color. The dark theme provides a modern look with high contrast for network data visualization.
-
-:::note
-The `SettingsProvider` persists a `theme` property, but the current `app.dart` does not read this value -- the theme is hardcoded dark. Theme switching is a planned feature.
-:::
-
-## Routing
-
-The app uses `go_router` with `MaterialApp.router`. Routes are defined in `app.dart`:
-
-| Route | Page | Navigation |
-|-------|------|------------|
-| `/` | DashboardPage | Bottom nav: Home |
-| `/devices` | DevicesPage | Bottom nav: Devices |
-| `/devices/:ip` | DeviceDetailPage | Push from device list |
-| `/speed` | SpeedTestPage | Bottom nav: Speed |
-| `/settings` | SettingsPage | Bottom nav: Settings |
-
-All routes except `/devices/:ip` are wrapped in a `ShellRoute` that provides the `MainScaffold` with a `NavigationBar` (4 destinations). The device detail page is pushed on top via `context.push()`.
-
-## Connecting to Rust via FFI
-
-The bridge layer (`NativeBridge`) is a singleton that loads the Rust shared library and binds 6 C functions via `dart:ffi`. All data crosses the FFI boundary as JSON strings.
-
-`ScannerService` wraps each bridge call in `Flutter's compute()` function, which runs the blocking FFI call on a **background isolate** to keep the UI responsive:
-
-```dart
-Future<List<Device>> scanNetwork({String? interfaceJson}) async {
-  final json = await compute(_scanSync, interfaceJson ?? '{}');
-  if (json == null) throw Exception('Scan failed');
-  final List<dynamic> parsed = jsonDecode(json);
-  return parsed.map((e) => Device.fromJson(e)).toList();
-}
-
-// Must be a top-level or static function for compute()
-static String? _scanSync(String interfaceJson) {
-  return NativeBridge.instance.scan(interfaceJson);
-}
-```
-
-For full details on the FFI bridge, see [FFI Bridge](./ffi-bridge.md).
-
-## Build Instructions
+## Building and Installing
 
 ### Prerequisites
 
-- Flutter 3.2+ with Dart SDK >= 3.2.0
-- Rust toolchain (for building the FFI library)
-- Android Studio (for Android builds) or Xcode (for iOS builds)
+- Rust stable + Android target: `rustup target add aarch64-linux-android`
+- Node.js 18+ and npm
+- Android SDK / NDK and Java 17+ (`ANDROID_HOME` / `NDK_HOME` configured)
+- Tauri CLI (`@tauri-apps/cli` is already a dependency)
 
-### Dependencies
-
-```yaml
-dependencies:
-  flutter_rust_bridge: ^2.0.0
-  ffi: ^2.1.0
-  provider: ^6.1.0
-  go_router: ^14.0.0
-  shared_preferences: ^2.2.0
-```
-
-### Building the Rust FFI Library
-
-The Rust shared library must be compiled before running the Flutter app:
+### Build Release APK
 
 ```bash
-# Build for Android (requires Android NDK)
-cd crates/openfing-ffi
-cargo ndk -t arm64-v8a -o ../../apps/mobile/android/app/src/main/jniLibs build --release
+# Build shared frontend + Android Rust library + Gradle APK
+npx tauri android build --apk
 
-# Build for iOS (requires Xcode)
-cargo build --release --target aarch64-apple-ios
+# Output (unsigned)
+# src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 ```
 
-### Running the App
+Sign for local installation (example with Android debug keystore):
 
 ```bash
-cd apps/mobile
+$ANDROID_HOME/build-tools/36.0.1/apksigner sign \
+  --ks ~/.android/debug.keystore \
+  --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias androiddebugkey \
+  --out app-universal-release-signed.apk \
+  app-universal-release-unsigned.apk
 
-# Install dependencies
-flutter pub get
-
-# Run on connected device or emulator
-flutter run
-
-# Build release APK
-flutter build apk --release
-
-# Build release iOS app
-flutter build ios --release
+adb install -r app-universal-release-signed.apk
 ```
 
-### Platform-Specific Library Names
+### Development
 
-| Platform | Library File |
-|----------|-------------|
-| Android | `libopenfing_ffi.so` |
-| iOS | `openfing_ffi.framework/openfing_ffi` |
-| Linux | `libopenfing_ffi.so` |
-| macOS | `libopenfing_ffi.dylib` |
-| Windows | `openfing_ffi.dll` |
+```bash
+npx tauri android dev
+```
 
-The `NativeBridge` loads the correct library based on the platform at runtime using `DynamicLibrary.open()`.
+### Release Build Notes
+
+- R8 minification is enabled for release; `proguard-rules.pro` keeps `com.openfing.desktop.WifiHelper`, `MainActivity`, and native method holders so JNI calls do not break in release builds.
+- `JNI_OnLoad` is exported from `src-tauri/src/lib.rs` and stores the `JavaVM` pointer for background Rust threads.

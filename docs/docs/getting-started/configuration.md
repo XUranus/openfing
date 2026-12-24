@@ -14,15 +14,16 @@ OpenFing stores all settings in a JSON file and exposes them through the **Setti
 
 ## Accessing Settings
 
-Open the Settings page from the sidebar. Changes take effect immediately when you click **Save** -- no restart required. Settings are persisted to disk and survive app restarts.
+Open the Settings page from the sidebar (desktop) or **More -> Settings** (Android). Changes take effect when you click **Save**; the REST API and log level are restarted/applied immediately. Some fields are clamped by backend sanitization. Settings are persisted to disk and survive app restarts.
 
 ### Where Settings Are Stored
 
 | Platform | Path |
 |----------|------|
-| **Linux** | `~/.config/openfing/settings.json` |
+| **Linux** | `~/.config/com.openfing.desktop/settings.json` |
 | **macOS** | `~/Library/Application Support/com.openfing.desktop/settings.json` |
 | **Windows** | `C:\Users\<user>\AppData\Roaming\com.openfing.desktop\settings.json` |
+| **Android** | app private config directory (via Tauri `app_config_dir()`) |
 
 The database file (`openfing.db`) lives alongside the settings file by default.
 
@@ -277,140 +278,96 @@ The database contains the following tables:
 | `blocked_devices` | Currently blocked devices (IP, MAC, block time, reason) |
 | `schedule_rules` | Parental control time windows per device |
 | `isp_records` | ISP benchmark history |
+| `automation_rules` | User-defined automation triggers, conditions and actions |
+| `daily_usage` | Per-device daily online seconds for parental time limits |
+| `bandwidth_samples` | Per-device bandwidth history samples |
 
 :::warning
 Changing the database path requires restarting the app. The old database is not automatically migrated. If you want to move your data, copy the `.db` file to the new location before changing the setting.
 :::
 
-## RPC Server
+## REST API Server
 
-OpenFing runs a local HTTP API server on `127.0.0.1:9821` (configurable via the `OPENFING_RPC_PORT` environment variable). This server exposes the same functionality as the Tauri commands, making it accessible to external tools, scripts, or the mobile app.
+OpenFing includes an **optional** local HTTP API for external integrations and scripts. It is disabled by default (`api_enabled = false`) and can be configured from the Settings page:
 
-### Checking the Server
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `api_enabled` | `false` | Enable the local REST API server |
+| `api_port` | `9821` | Port bound on `127.0.0.1` only |
+| `api_key` | `""` | Optional `X-API-Key` authentication; empty disables auth |
 
-```bash
-curl http://localhost:9821/api/health
-# {"status": "ok"}
-```
+The server always binds to `127.0.0.1` and restarts automatically when settings are saved. It has no CORS layer; it is intended for local scripts/tools.
 
-### Making Requests
+### Endpoints
 
-All endpoints (except health check) use POST with JSON bodies and return a standard response format:
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/health` | Health check (`{"status":"ok"}`) |
+| GET | `/api/v1/devices` | Last known devices |
+| GET | `/api/v1/devices/:ip` | One device by IP |
+| GET | `/api/v1/events?since=&limit=` | Timeline events |
+| GET | `/api/v1/stats` | Online/offline device counts |
+| POST | `/api/v1/scan` | Trigger a background scan on the first non-loopback interface |
 
-```json
-// Success
-{"ok": true, "data": { ... }}
-
-// Error
-{"error": "message"}
-```
-
-### Example: Trigger a Scan
-
-```bash
-curl -X POST http://localhost:9821/api/scan_network \
-  -H "Content-Type: application/json" \
-  -d '{}'
-```
-
-### Example: Get All Devices
+If `api_key` is non-empty, every request (including health) must include `X-API-Key: <key>`; comparison is constant-time and returns `401` on mismatch.
 
 ```bash
-curl -X POST http://localhost:9821/api/get_all_devices \
-  -H "Content-Type: application/json" \
-  -d '{}'
+curl http://127.0.0.1:9821/api/v1/health
+curl -H "X-API-Key: my-secret" http://127.0.0.1:9821/api/v1/devices
+curl -X POST -H "X-API-Key: my-secret" http://127.0.0.1:9821/api/v1/scan
 ```
 
-### Example: Get Settings
+## AppSettings Reference
 
-```bash
-curl -X POST http://localhost:9821/api/get_settings \
-  -H "Content-Type: application/json" \
-  -d '{}'
-```
-
-### Available Endpoints
-
-| Category | Endpoints |
-|----------|-----------|
-| **Health** | `GET /api/health` |
-| **Scanner** | `scan_network`, `scan_host`, `get_scan_progress`, `get_scan_history`, `get_interfaces`, `check_scan_permissions`, `request_elevation` |
-| **Security** | `get_security_findings`, `get_router_vulns`, `scan_udp_ports`, `get_camera_findings` |
-| **Network** | `get_network_info`, `speed_test`, `dns_benchmark`, `traceroute`, `network_health_check`, `network_insights`, `wake_on_lan`, `get_networks`, `scan_interface` |
-| **Monitoring** | `get_timeline`, `get_presence_history`, `get_all_presence`, `get_speed_history`, `get_isp_history`, `get_bandwidth_stats` |
-| **Blocking** | `block_device`, `unblock_device`, `get_blocked_devices` |
-| **Schedules** | `add_schedule_rule`, `remove_schedule_rule`, `get_schedule_rules` |
-| **Benchmarks** | `run_isp_benchmark` |
-| **Settings** | `get_settings`, `save_settings` |
-
-:::info
-The RPC server is restricted to localhost origins via CORS. It cannot be accessed from external machines by default. This is a security measure -- the API has no authentication.
-:::
-
-## AppSettings Struct Reference
-
-For developers and advanced users, here is the complete `AppSettings` struct showing all 19 fields, their Rust types, and default values:
+`AppSettings` is persisted as JSON and sanitized on load/save (valid theme, clamped timeouts/concurrency, non-zero ports, etc.).
 
 ```rust
 pub struct AppSettings {
     // Appearance
-    pub theme: String,                    // "system"
+    pub theme: String,                         // "system" | "light" | "dark"
+    pub log_level: String,                     // "trace"|"debug"|"info"|"warn"|"error"
 
     // Scanning
-    pub scan_timeout_ms: u64,             // 5000
-    pub port_scan_concurrency: usize,     // 200
-    pub auto_scan_on_start: bool,         // false
-    pub use_extended_ports: bool,         // false
-    pub auto_scan_interval_secs: u64,     // 0 (disabled)
-
-    // Security
-    pub auto_block_unknown: bool,         // false
+    pub scan_timeout_ms: u64,                  // 5000 (clamped 100..60000)
+    pub port_scan_concurrency: usize,          // 200 (clamped 1..2000)
+    pub auto_scan_on_start: bool,              // false
+    pub use_extended_ports: bool,              // false (24 -> 72 ports)
+    pub auto_scan_interval_secs: u64,          // 0 (disabled)
+    pub auto_block_unknown: bool,              // false
 
     // Notifications
-    pub notify_new_devices: bool,         // true
-    pub email_enabled: bool,              // false
-    pub smtp_server: String,              // ""
-    pub smtp_port: u16,                   // 587
-    pub smtp_username: String,            // ""
-    pub smtp_password: String,            // ""
-    pub email_from: String,               // ""
-    pub email_to: String,                 // ""
-    pub webhook_enabled: bool,            // false
-    pub webhook_url: String,              // ""
+    pub notify_new_devices: bool,              // true
+    pub notify_device_offline: bool,           // true
+    pub notify_device_online: bool,            // true
+    pub notify_internet_down: bool,            // true
+    pub email_enabled: bool,                   // false
+    pub smtp_server: String,                   // ""
+    pub smtp_port: u16,                        // 587
+    pub smtp_username: String,                 // ""
+    pub smtp_password: String,                 // ""
+    pub email_from: String,                    // ""
+    pub email_to: String,                      // ""
+    pub webhook_enabled: bool,                 // false
+    pub webhook_url: String,                   // ""
 
-    // Parental Controls
-    pub daily_time_limit_mins: u32,       // 0 (unlimited)
+    // Parental controls
+    pub daily_time_limit_mins: u32,            // 0 (unlimited)
 
     // Storage
-    pub db_path: String,                  // "openfing.db"
+    pub db_path: String,                       // "openfing.db" (relative to app config dir)
+
+    // Speed test automation
+    pub auto_speed_test_enabled: bool,         // false
+    pub auto_speed_test_interval_hours: u64,   // 6
+
+    // Local REST API
+    pub api_enabled: bool,                     // false
+    pub api_port: u16,                         // 9821
+    pub api_key: String,                       // "" (optional)
 }
 ```
 
-The TypeScript mirror in the frontend is an identical interface:
-
-```typescript
-interface AppSettings {
-  theme: string;
-  scan_timeout_ms: number;
-  port_scan_concurrency: number;
-  auto_scan_on_start: boolean;
-  notify_new_devices: boolean;
-  db_path: string;
-  use_extended_ports: boolean;
-  auto_scan_interval_secs: number;
-  auto_block_unknown: boolean;
-  email_enabled: boolean;
-  smtp_server: string;
-  smtp_port: number;
-  smtp_username: string;
-  smtp_password: string;
-  email_from: string;
-  email_to: string;
-  webhook_enabled: boolean;
-  webhook_url: string;
-  daily_time_limit_mins: number;
-}
-```
+The TypeScript interface in `src/types.ts` mirrors these fields with snake_case names.
 
 ## Next Steps
 

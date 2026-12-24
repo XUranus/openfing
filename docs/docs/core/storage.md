@@ -8,7 +8,7 @@ import Mermaid from '@site/src/components/Mermaid';
 
 # Storage Module
 
-The `storage` module provides SQLite-based persistence via the `rusqlite` crate (with bundled SQLite).
+The `storage` module provides SQLite-based persistence via the `rusqlite` crate (with bundled SQLite). The schema currently has 12 tables: `devices`, `ports`, `scan_history`, `events`, `speed_tests`, `presence_events`, `blocked_devices`, `schedule_rules`, `isp_records`, `automation_rules`, `daily_usage`, and `bandwidth_samples`. The diagram below shows the core device/port/history tables; probe fields (`netbios_name`, `snmp_sys_descr`, `upnp_*`, `http_*`, `device_model`, `custom_name`, `notes`) are added to `devices` by automatic migration.
 
 ## Database Schema
 

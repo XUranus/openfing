@@ -9,13 +9,16 @@
 
 ## Features
 
-- **Device Discovery** — ARP scan + ICMP ping sweep to find all devices on your network
-- **Port Scanning** — TCP/UDP port scanning with service detection
-- **Device Fingerprinting** — Identify device types (router, phone, TV, etc.) via MAC vendor, ports, and banners
-- **mDNS Discovery** — Discover services via multicast DNS (AirPlay, Chromecast, printers, etc.)
-- **Speed Test** — Measure download/upload speed, latency, and jitter
-- **Security Scan** — Identify open ports, risky services, and unknown devices
-- **Network Monitoring** — Get alerted when new devices join your network
+- **Device Discovery** — Raw ARP scan + rootless UDP/TCP probing + ICMP ping sweep
+- **Port Scanning** — TCP/UDP port scanning with service and banner detection
+- **Device Fingerprinting** — 40k+ IEEE OUI vendor database, mDNS/UPnP/SSDP/NetBIOS/SNMP/HTTP probing, HTTPS certificate Subject/Issuer extraction, and vendor/model heuristics
+- **Vendor Logos** — Real brand marks for common vendors (Apple, Samsung, Xiaomi, TP-Link, ZTE, Epson, Ugreen, Dahua, Hikvision, Reolink, Foxconn, etc.)
+- **mDNS Discovery** — Browses 24 service types (AirPlay, Chromecast, printers/IPP, HomeKit, ESPHome, Matter, etc.)
+- **Speed Test** — Download/upload speed, latency, jitter, plus ISP benchmarking
+- **Security & Privacy Scan** — Risky services, router vulnerabilities, hidden-camera detection and WiFi privacy checks
+- **Network Monitoring** — Presence tracking, timeline events, outage history, bandwidth samples, alerts and automation rules
+- **Network Diagnostics** — DNS benchmark, traceroute, network health check (including path MTU), WiFi channel analysis
+- **Parental Controls & ARP Blocking** — Time schedules, daily limits and per-device blocking
 - **Cross-Platform** — Linux, macOS, Windows and Android (Tauri v2)
 
 ## Architecture
@@ -50,20 +53,22 @@ openfing/
 ├── crates/
 │   └── openfing-core/        # Rust core scanning library
 │       └── src/
-│           ├── scanner/      # ARP, ICMP, ports, mDNS, NetBIOS, SNMP, UPnP/SSDP, DHCP
-│           ├── fingerprint/  # OUI vendor DB + classification rules
-│           ├── network/      # speed, DNS, traceroute, health, WiFi, blocker, monitor
-│           ├── storage/      # SQLite via rusqlite
-│           ├── monitor.rs    # background monitor + automation/schedules
-│           ├── state.rs      # shared scan state + merge logic
-│           ├── settings.rs   # persistent settings
-│           └── api/          # Axum REST API
-├── src/                      # React + TypeScript frontend
+│       ├── data/oui.txt      # Full IEEE OUI vendor database
+│       ├── src/scanner/      # ARP, ICMP, ports, TLS probe, mDNS, NetBIOS, SNMP, UPnP/SSDP, DHCP
+│       ├── src/fingerprint/  # OUI vendor DB + classification rules
+│       ├── src/network/      # speed, DNS, traceroute, health, WiFi, blocker, insights, monitor
+│       ├── src/storage/      # SQLite via rusqlite
+│       ├── src/monitor.rs    # background monitor + automation/schedules
+│       ├── src/state.rs      # shared scan state + merge logic
+│       ├── src/settings.rs   # persistent settings
+│       └── src/api/          # optional Axum REST API (localhost)
+├── src/                      # Shared React + TypeScript UI (desktop + Android)
+├── public/vendors/           # Packaged raster vendor logos
 ├── src-tauri/                # Tauri v2 backend (desktop + Android)
-│   └── gen/android/          # generated Android project
+│   ├── src/commands/         # Tauri command modules
+│   └── gen/android/          # Android project (MainActivity, WifiHelper, Gradle)
 ├── docs/                     # Docusaurus documentation
-├── scripts/                  # Linux capability setup scripts
-└── data/                     # optional local data
+└── scripts/                  # Linux capability setup scripts
 ```
 
 ## Getting Started
@@ -89,13 +94,23 @@ npx tauri build
 
 ### Android (Tauri mobile)
 
-The Android project lives in `src-tauri/gen/android`. Install Android SDK/NDK and the
-Tauri Android init tooling (`npx tauri android init` if regenerating), then:
+The Android project lives in `src-tauri/gen/android`. Install the Android SDK/NDK,
+Java 17+, and Rust Android targets (`rustup target add aarch64-linux-android`), then:
 
 ```bash
+# Development
 npx tauri android dev
-npx tauri android build
+
+# Release APK (universal)
+npx tauri android build --apk
+
+# Output (unsigned by default)
+# src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 ```
+
+The Android app reuses the same React frontend and Tauri commands. It scans without
+root by falling back to UDP/TCP/ICMP probing because Android's SELinux policy blocks
+reading the ARP neighbor table. See `docs/docs/mobile/overview.md` for details.
 
 ### Core Library Only
 
@@ -110,19 +125,18 @@ cargo test -p openfing-core
 |----------|-------------|
 | **macOS** | Network permission; may need `sudo` for ARP scan |
 | **Windows** | [Npcap](https://npcap.com) required for packet capture |
-| **Linux** | `sudo` or `CAP_NET_RAW` capability for raw sockets |
-| **iOS** | `NSLocalNetworkUsageDescription` in Info.plist |
-| **Android** | `ACCESS_FINE_LOCATION` + `NEARBY_WIFI_DEVICES` permissions |
+| **Linux** | Optional `CAP_NET_RAW`/`CAP_NET_ADMIN` via `setcap` or polkit for raw ARP/ICMP; rootless fallback works without elevation |
+| **Android** | Rootless scanning; `ACCESS_FINE_LOCATION` + `NEARBY_WIFI_DEVICES` for WiFi scan/BSSID vendor lookup |
 
 ## Tech Stack
 
 | Component | Technology |
 |-----------|-----------|
-| Core Engine | Rust (`pnet`, `surge-ping`, `mdns-sd`, `tokio`) |
+| Core Engine | Rust (`pnet`, `surge-ping`, `mdns-sd`, `reqwest`/rustls, `tokio`) |
 | Desktop UI | Tauri v2 + React + TypeScript + Vite |
-| Mobile UI | Tauri v2 Android (same React frontend) |
+| Mobile UI | Tauri v2 Android (same React frontend + Kotlin JNI WiFi bridge) |
 | Database | SQLite (`rusqlite`) |
-| Device DB | IEEE OUI MAC vendor database |
+| Device DB | IEEE OUI MAC vendor database (40k+ prefixes) + vendor logos (Simple Icons + official brand assets) |
 
 ## Contributing
 
@@ -141,6 +155,6 @@ This project is licensed under the MIT License — see [LICENSE](LICENSE) for de
 ## Acknowledgments
 
 - [Fing](https://www.fing.com) — the original inspiration
-- [Tauri](https://tauri.app) — the desktop framework
-- [Flutter](https://flutter.dev) — the mobile framework
+- [Tauri](https://tauri.app) — cross-platform desktop and mobile framework
+- [Simple Icons](https://simpleicons.org) — brand icons (CC0)
 - [pnet](https://github.com/libpnet/libpnet) — Rust network library

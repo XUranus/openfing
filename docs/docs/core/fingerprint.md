@@ -26,7 +26,7 @@ The `fingerprint` module identifies device types by combining multiple signals: 
 
 ## OUI Database (`oui.rs`)
 
-The OUI (Organizationally Unique Identifier) database maps MAC address prefixes to manufacturer names. OpenFing ships with **1,500+ entries** covering major vendors.
+The OUI (Organizationally Unique Identifier) database maps MAC address prefixes to manufacturer names. OpenFing ships with the **full IEEE OUI database (~40,000 prefixes)** in `crates/openfing-core/data/oui.txt`, plus a small curated override map for common vendors. The table is parsed lazily on first lookup.
 
 **Format:**
 ```rust
@@ -39,14 +39,14 @@ static OUI_DB: &[(&str, &str)] = &[
     ("3C:22:FB", "Apple"),
     ("00:1A:79", "Hikvision"),
     ("E0:50:8B", "Dahua"),
-    // ... 1500+ entries
+    // ... curated overrides, plus full DB from data/oui.txt
 ];
 ```
 
 **Lookup algorithm:**
 1. Normalize MAC to uppercase with colons
-2. Try 24-bit prefix match (first 3 octets: `XX:XX:XX`)
-3. Return vendor name or "Unknown"
+2. Check curated `OUI_DB` first, then the lazily-loaded full OUI file (`FULL_OUI_DB`)
+3. Match first 3 octets (`XX:XX:XX`) and return the vendor name, or `None`
 
 ## Port Classification (`ports.rs`)
 
@@ -64,6 +64,7 @@ Maps common open ports to likely device types:
 | 1883, 8883 | MQTT | IoT Device |
 | 37777 | DVR | Camera / DVR |
 | 5000 | UPnP | Smart Device |
+| 62078 | Apple lockdownd | Apple mobile device (also sets vendor Apple) |
 
 **Classification logic:**
 ```rust

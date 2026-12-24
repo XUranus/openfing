@@ -400,20 +400,14 @@ Users can manually block or unblock devices through the UI, which calls Tauri co
 
 ```rust
 #[tauri::command]
-pub fn block_device(state: State<ScannerState>, ip: String, mac: String) -> Result<(), String> {
-    let ip_addr: IpAddr = ip.parse().map_err(|e| format!("Invalid IP: {}", e))?;
-    let mac_addr = parse_mac_addr(&mac)?;
-
-    // Save to database
-    state.db.block_device(&ip, &mac, "manual").map_err(|e| e.to_string())?;
-
-    // Engage ARP blocker
-    if let Ok(blocker) = state.blocker.lock() {
-        if let Some(ref blocker) = *blocker {
-            blocker.block(ip_addr, mac_addr);
-        }
-    }
-    Ok(())
+pub async fn block_device(
+    ip: String,
+    mac: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    // Ensures ARP blocker exists, parses MAC (strict 2-hex per byte),
+    // persists blocked device to SQLite, and starts ARP spoofing.
+    // unblock_device stops spoofing and restores ARP replies on both sides.
 }
 ```
 
@@ -437,4 +431,4 @@ ARP spoofing is detectable by ARP monitoring tools. Devices with intrusion detec
 
 ### Restoration Limitations
 
-The restoration mechanism after unblocking is best-effort. OpenFing broadcasts the gateway's real MAC but does not know the victim's real MAC. In practice, the victim's ARP cache times out within 30-60 seconds on most operating systems, and the victim re-ARPs for the gateway to get the correct mapping.
+After unblocking, OpenFing restores connectivity by sending corrective ARP replies to both the target and the gateway using the last known IP-to-MAC mappings. If a device's MAC was unknown, normal ARP cache timeout still applies.

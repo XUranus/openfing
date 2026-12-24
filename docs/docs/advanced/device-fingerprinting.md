@@ -99,15 +99,16 @@ pub enum DeviceType {
 
 ## Signal 1: OUI MAC Vendor Lookup
 
-The first 3 octets of a MAC address (the OUI -- Organizationally Unique Identifier) identify the hardware manufacturer. OpenFing maintains a database of 1500+ OUI-to-vendor mappings in `crates/openfing-core/src/fingerprint/oui.rs`.
+The first 3 octets of a MAC address (the OUI -- Organizationally Unique Identifier) identify the hardware manufacturer. OpenFing maintains a curated OUI map in `crates/openfing-core/src/fingerprint/oui.rs` plus the full IEEE OUI database (~40,000 prefixes) in `crates/openfing-core/data/oui.txt`, parsed lazily on first lookup.
 
 ### How It Works
 
-The database is a lazily-initialized `HashMap<&'static str, &'static str>` mapping OUI prefixes to vendor names:
+`lookup_vendor` checks the curated `OUI_DB` first, then falls back to the full `FULL_OUI_DB` parsed lazily from `data/oui.txt`:
 
 ```rust
 pub fn lookup_vendor(oui: &str) -> Option<String> {
-    OUI_DB.get(oui).map(|s| s.to_string())
+    // curated overrides first, then full IEEE OUI database
+    OUI_DB.get(oui).or_else(|| FULL_OUI_DB.get(oui)).map(|s| s.to_string())
 }
 ```
 
@@ -135,7 +136,7 @@ Not all vendors map to a single device type. Apple makes phones, laptops, tablet
 | Hikvision, Dahua, Axis | Camera | Primarily surveillance cameras |
 | OnePlus, Oppo, Vivo, Realme, Nothing | Smartphone | Primarily smartphones |
 | Roku, Hisense, TCL, Vizio | SmartTV | Primarily TVs |
-| Apple, Samsung, Sony, LG, Amazon, Google, Intel, Microsoft | **Unknown** | Multi-category vendors |
+| Apple, Samsung, Sony, LG, Amazon, Google, Intel, Microsoft, ZTE | **Unknown** | Multi-category vendors |
 
 When a vendor is ambiguous, the pipeline continues to port and banner analysis to determine the actual device type.
 
@@ -333,41 +334,41 @@ TTL-based OS guessing is a supplementary signal. It does not directly set `Devic
 
 ## Signal 5: mDNS Service Discovery
 
-OpenFing browses 12 mDNS service types to discover devices that advertise services on the local network. The implementation lives in `crates/openfing-core/src/scanner/mdns.rs`.
+OpenFing browses **24** mDNS service types to discover devices that advertise services on the local network (`crates/openfing-core/src/scanner/mdns.rs`).
 
 ### Browsed Service Types
 
 ```
-_http._tcp.local.
-_https._tcp.local.
-_ssh._tcp.local.
-_smb._tcp.local.
-_printer._tcp.local.
-_ipp._tcp.local.
-_airplay._tcp.local.
-_raop._tcp.local.
-_homekit._tcp.local.
-_googlecast._tcp.local.
-_spotify-connect._tcp.local.
-_androidtvremote._tcp.local.
+_http._tcp.local.              _https._tcp.local.
+_ssh._tcp.local.               _smb._tcp.local.
+_workstation._tcp.local.       _device-info._tcp.local.
+_printer._tcp.local.           _ipp._tcp.local.
+_ipps._tcp.local.              _scanner._tcp.local.
+_afpovertcp._tcp.local.        _daap._tcp.local.
+_airplay._tcp.local.           _raop._tcp.local.
+_homekit._tcp.local.           _hap._tcp.local.
+_companion-link._tcp.local.    _touch-able._tcp.local.
+_appletv-v2._tcp.local.        _googlecast._tcp.local.
+_spotify-connect._tcp.local.   _androidtvremote._tcp.local.
+_esphomelib._tcp.local.        _matter._tcp.local.
 ```
 
-### Service-to-Device Mapping
+### What mDNS Enriches
 
-| Service Type | Device Category |
-|-------------|----------------|
-| `_airplay._tcp`, `_raop._tcp` | Apple TV / AirPlay speakers |
-| `_googlecast._tcp` | Chromecast / Google Home |
-| `_homekit._tcp` | HomeKit IoT devices |
-| `_androidtvremote._tcp` | Android TV |
-| `_printer._tcp`, `_ipp._tcp` | Network printers |
-| `_spotify-connect._tcp` | Smart speakers |
-| `_smb._tcp` | File servers / NAS |
-| `_ssh._tcp`, `_http._tcp`, `_https._tcp` | General servers |
+- **Hostname**: service hostname when reverse DNS is unavailable.
+- **Device model**: Google Cast `md`/`fn`, AirPlay `model`/`am` (resolved to friendly Apple model names), HomeKit `md`, generic `model/device/product/ty/usb_MDL`.
+- **Vendor**: TXT keys `manufacturer`, `manufacturer_name`, `vendor`, `brand`, `make`, `mfg`, `usb_MFG` (with inference fallback to raw manufacturer), model/name TXT keys, plus service-type hints (AirPlay/RAOP/HomeKit/HAP/Companion-Link/Touch-able/AppleTV → Apple, ESPHome → Espressif, Google Cast → Google).
+- **MAC**: AirPlay/HomeKit `deviceid` or `mac` TXT fields when exposed (helps on Android where ARP cache is blocked).
 
-### Current Limitation
+## Signal 7: HTTPS Certificate Inspection
 
-mDNS results are currently used only for hostname enrichment -- if a device's hostname is unknown, mDNS can provide it. The discovered service types are **not** currently fed back into the `DeviceType` classification. This is a known gap: a device advertising `_airplay._tcp` could be classified as an Apple device, but this signal is not yet used in the pipeline.
+`scanner/tls_probe.rs` connects to HTTPS ports (443/8443) and parses the leaf certificate's Subject/Issuer `CN`, `O`, and `OU` with a small DER/X.509 parser. The certificate text feeds vendor inference (e.g. `O=ZTE Corporation, CN=ZXHN E1630` → ZTE + model), and a non-generic Subject CN can fill `device_model`. This is especially valuable on Android where client MACs are unavailable.
+
+## Signal 8: Android AP BSSID and Port Hints
+
+- On Android, the connected WiFi AP's BSSID is read through `WifiManager` (see [Android JNI Bridge](../mobile/ffi-bridge.md)); its OUI fills the gateway vendor when unknown.
+- Port `62078` (Apple lockdownd) implies an Apple mobile device and sets `vendor = Apple` when vendor is unset.
+- Port `515` (LPD) joins `631`/`9100` as a printer signal.
 
 ## Signal 6: Camera Detection
 
@@ -536,6 +537,7 @@ The insights engine monitors the ratio of Unknown devices. If more than 30% of d
 ```rust
 if unknown_ratio > 0.3 && devices.len() > 3 {
     insights.push(Insight {
+        code: "many_unidentified",
         title: "Many devices are unidentified".to_string(),
         recommendation: "Enable 'Extended Port Scan' in Settings for better device fingerprinting.".to_string(),
     });
@@ -551,4 +553,4 @@ Fingerprinting is called at two points:
 1. **After full network scan**: `fingerprint::fingerprint_all(&mut devices)` processes all discovered devices
 2. **After single-host scan**: `fingerprint::identify_device(&mut device)` processes one device
 
-Both the Tauri desktop app and the FFI layer for mobile invoke fingerprinting immediately after scanning completes.
+The shared Tauri backend invokes fingerprinting immediately after scans on both desktop and Android: `fingerprint_all` after a network scan and `identify_device`/`enrich_vendors` after a single-host scan.

@@ -15,11 +15,11 @@ The `openfing-core` crate is the heart of OpenFing — a platform-agnostic Rust 
 <Mermaid chart={`graph TB
     subgraph "openfing-core"
         MODEL[model<br/>Device, Network, Port]
-        SCANNER[scanner<br/>ARP, ICMP, mDNS, Ports]
-        FINGERPRINT[fingerprint<br/>OUI, Ports, Banners]
+        SCANNER[scanner<br/>ARP, ICMP, mDNS, TLS, Ports]
+        FINGERPRINT[fingerprint<br/>OUI, Vendor Inference, Ports, Banners]
         NETWORK[network<br/>Speed, Monitor, Blocker, DNS, Health, Insights]
         STORAGE[storage<br/>SQLite Database]
-        PLATFORM[platform<br/>Linux, macOS, Windows]
+        PLATFORM[platform<br/>Linux, macOS, Windows, Android]
     end
 
     SCANNER --> FINGERPRINT

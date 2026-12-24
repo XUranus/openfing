@@ -460,7 +460,7 @@ Use this to track scan performance over time and detect regressions.
 
 **DNS reverse lookup latency**: Reverse DNS lookups go to the configured DNS server, which may be slow or have rate limits. On networks with many devices, this can add 10-30 seconds to the scan. Solution: DNS lookups are done sequentially per device; parallelizing them would improve performance but risks overwhelming the DNS server.
 
-**mDNS discovery timeout**: The mDNS scanner browses 12 service types with a 5-second timeout each, for a worst case of 60 seconds. In practice, most service types resolve or time out within 1-2 seconds. The total mDNS phase typically completes in 5-15 seconds.
+**mDNS discovery timeout**: The mDNS scanner browses 24 service types concurrently with a shared 5-second deadline, so the mDNS phase is bounded at roughly 5 seconds regardless of response count.
 
 ### Reducing Scan Time
 

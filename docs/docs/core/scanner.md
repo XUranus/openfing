@@ -17,9 +17,11 @@ The `scanner` module orchestrates device discovery through multiple scanning tec
     ENUM --> ARP[ARP Scan<br/>Raw Ethernet frames]
     ARP --> ICMP[ICMP Ping Sweep<br/>TTL-based OS guessing]
     ICMP --> DNS[Reverse DNS<br/>Hostname resolution]
-    DNS --> MDNS[mDNS Discovery<br/>12 service types]
-    MDNS --> GW[Mark Gateway Device]
-    GW --> FINGER[Fingerprint Each Device<br/>OUI + Ports + Banners]
+    DNS --> MDNS[mDNS Discovery<br/>24 service types]
+    MDNS --> DHCP[DHCP + SSDP/UPnP enrichment]
+    DHCP --> PORTS[Port Scan + HTTP/TLS/SNMP/NetBIOS probes]
+    PORTS --> GW[Mark Gateway Device]
+    GW --> FINGER[Fingerprint Each Device<br/>OUI + TLS/UPnP + Ports + Banners]
     FINGER --> RETURN[Return Vec<Device>]
 
     style ARP fill:#0f3460,stroke:#00d2ff,color:#fff
@@ -78,7 +80,7 @@ fn guess_os_from_ttl(ttl: u8) -> Option<String> {
 
 TCP and UDP port scanning identifies running services on discovered devices.
 
-**Common ports scanned (72 total):**
+**Common port list (24 by default; 72 when extended ports are enabled):**
 
 | Port | Service | Device Type Hint |
 |------|---------|-----------------|
@@ -110,22 +112,23 @@ for port in ports {
 
 mDNS discovers services advertised on the local network via multicast DNS.
 
-**Browsed service types (12):**
+**Browsed service types (24):**
 
 | Service Type | Device Category |
 |-------------|----------------|
-| `_airplay._tcp` | Apple TV / HomePod |
-| `_googlecast._tcp` | Chromecast |
-| `_ipp._tcp` | Printer |
-| `_http._tcp` | Web Server |
-| `_smb._tcp` | File Server |
-| `_ssh._tcp` | SSH Server |
-| `_raop._tcp` | AirPlay Audio |
-| `_hap._tcp` | HomeKit |
-| `_miio._udp` | Xiaomi IoT |
-| `_wled._tcp` | LED Controller |
+| `_airplay._tcp`, `_raop._tcp` | Apple TV / HomePod / AirPlay |
+| `_googlecast._tcp` | Chromecast / Google Cast |
+| `_printer._tcp`, `_ipp._tcp`, `_ipps._tcp`, `_scanner._tcp` | Network printers/scanners |
+| `_http._tcp`, `_https._tcp` | Web servers / devices |
+| `_ssh._tcp`, `_smb._tcp`, `_afpovertcp._tcp`, `_daap._tcp` | Servers / file sharing |
+| `_homekit._tcp`, `_hap._tcp`, `_matter._tcp` | HomeKit / Matter smart home |
 | `_esphomelib._tcp` | ESPHome IoT |
-| `_nut._tcp` | UPS |
+| `_workstation._tcp`, `_device-info._tcp` | Workstations / Apple device info |
+| `_companion-link._tcp`, `_touch-able._tcp`, `_appletv-v2._tcp` | Apple ecosystem |
+| `_spotify-connect._tcp` | Spotify Connect speakers |
+| `_androidtvremote._tcp` | Android TV |
+
+mDNS results enrich hostname, `device_model`, vendor (from TXT `manufacturer/vendor/brand/usb_MFG/ty/...` and service-type hints) and MAC (from `deviceid`/`mac` TXT keys). Printer TXT records (`ty`, `usb_MFG`, `usb_MDL`, `product`) are also parsed.
 
 ## Camera Detection (`camera_detect.rs`)
 

@@ -32,6 +32,20 @@ pub struct Device {
     pub rtt_ms: Option<f64>,
     pub is_gateway: bool,
     pub is_local: bool,
+
+    // Extended probe data
+    pub netbios_name: Option<String>,
+    pub snmp_sys_descr: Option<String>,
+    pub upnp_friendly_name: Option<String>,
+    pub upnp_model_name: Option<String>,
+    pub upnp_device_type: Option<String>,
+    pub http_server: Option<String>,
+    pub http_title: Option<String>,
+    pub device_model: Option<String>,
+
+    // User-editable fields (never overwritten by scans)
+    pub custom_name: Option<String>,
+    pub notes: Option<String>,
 }
 ```
 
@@ -47,10 +61,22 @@ interface Device {
   os_guess: string | null;
   open_ports: Port[];
   services: Service[];
-  status: string;
+  status: "online" | "offline" | "unknown" | string;
+  first_seen: number;
+  last_seen: number;
   rtt_ms: number | null;
   is_gateway: boolean;
   is_local: boolean;
+  netbios_name: string | null;
+  snmp_sys_descr: string | null;
+  upnp_friendly_name: string | null;
+  upnp_model_name: string | null;
+  upnp_device_type: string | null;
+  http_server: string | null;
+  http_title: string | null;
+  device_model: string | null;
+  custom_name: string | null;
+  notes: string | null;
 }
 ```
 
@@ -70,6 +96,12 @@ interface Device {
 | `rtt_ms` | `Option<f64>` / `number?` | Round-trip latency in milliseconds |
 | `is_gateway` | `bool` / `boolean` | Whether this device is the network gateway/router |
 | `is_local` | `bool` / `boolean` | Whether this is the local machine running OpenFing |
+| `netbios_name` | `Option<String>` | NetBIOS name from UDP 137 |
+| `snmp_sys_descr` | `Option<String>` | SNMP sysDescr string |
+| `upnp_friendly_name` / `upnp_model_name` / `upnp_device_type` | `Option<String>` | UPnP description fields |
+| `http_server` / `http_title` | `Option<String>` | HTTP probe Server header and HTML title |
+| `device_model` | `Option<String>` | Model from mDNS/UPnP/HTTP/TLS hints |
+| `custom_name` / `notes` | `Option<String>` | User-editable fields preserved by scan merge |
 
 ### DeviceType
 
@@ -123,7 +155,7 @@ pub enum DeviceStatus {
 }
 ```
 
-**TypeScript**: Serialized as `"Online"`, `"Offline"`, or `"Unknown"` string.
+**TypeScript**: `#[serde(rename_all = "snake_case")]` → `"online"`, `"offline"`, or `"unknown"`.
 
 ### MacAddress
 
@@ -691,6 +723,11 @@ pub enum IspGrade {
 pub struct Insight {
     pub category: InsightCategory,
     pub severity: InsightSeverity,
+    /// Stable identifier for client-side localization (e.g. "high_latency_devices").
+    pub code: String,
+    /// Interpolation parameters for localized title/description/recommendation.
+    pub params: HashMap<String, String>,
+    /// English fallback copy.
     pub title: String,
     pub description: String,
     pub recommendation: String,
@@ -701,6 +738,8 @@ pub struct Insight {
 interface Insight {
   category: string;
   severity: string;
+  code?: string;
+  params?: Record<string, string>;
   title: string;
   description: string;
   recommendation: string;
@@ -871,6 +910,9 @@ pub struct AppSettings {
     pub port_scan_concurrency: usize,
     pub auto_scan_on_start: bool,
     pub notify_new_devices: bool,
+    pub notify_device_offline: bool,
+    pub notify_device_online: bool,
+    pub notify_internet_down: bool,
     pub db_path: String,
     pub use_extended_ports: bool,
     pub auto_scan_interval_secs: u64,
@@ -885,6 +927,12 @@ pub struct AppSettings {
     pub webhook_enabled: bool,
     pub webhook_url: String,
     pub daily_time_limit_mins: u32,
+    pub log_level: String,
+    pub api_enabled: bool,
+    pub api_port: u16,
+    pub api_key: String,
+    pub auto_speed_test_enabled: bool,
+    pub auto_speed_test_interval_hours: u64,
 }
 ```
 
@@ -895,6 +943,9 @@ interface AppSettings {
   port_scan_concurrency: number;
   auto_scan_on_start: boolean;
   notify_new_devices: boolean;
+  notify_device_offline: boolean;
+  notify_device_online: boolean;
+  notify_internet_down: boolean;
   db_path: string;
   use_extended_ports: boolean;
   auto_scan_interval_secs: number;
@@ -909,6 +960,12 @@ interface AppSettings {
   webhook_enabled: boolean;
   webhook_url: string;
   daily_time_limit_mins: number;
+  log_level: string;
+  api_enabled: boolean;
+  api_port: number;
+  api_key: string;
+  auto_speed_test_enabled: boolean;
+  auto_speed_test_interval_hours: number;
 }
 ```
 
@@ -932,7 +989,7 @@ pub struct ElevationResult {
 
 ## Database Schema
 
-The SQLite database (default: `~/.config/openfing/openfing.db`) contains 9 tables:
+The SQLite database (default: `<app_config_dir>/openfing.db`, e.g. `~/.config/com.openfing.desktop/openfing.db`) contains 12 tables: `devices`, `ports`, `scan_history`, `events`, `speed_tests`, `presence_events`, `blocked_devices`, `schedule_rules`, `isp_records`, `automation_rules`, `daily_usage`, `bandwidth_samples`. Probe columns (`netbios_name`, `snmp_sys_descr`, `upnp_*`, `http_*`, `device_model`, `custom_name`, `notes`) are added to `devices` via automatic migration.
 
 ### devices
 

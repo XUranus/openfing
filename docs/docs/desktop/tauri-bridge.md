@@ -36,57 +36,28 @@ This is fundamentally different from Electron's model where the renderer process
 
 ## Command Registration
 
-All commands are registered in `main.rs` via Tauri's `invoke_handler` macro. The application registers 37 commands organized by module:
+All commands are registered in `src-tauri/src/lib.rs` via Tauri's `invoke_handler` macro. The application registers **54 commands** across 7 modules (`scan`, `scanner`, `network`, `security`, `database`, `settings`, `automation`). In `run()`:
 
 ```rust
-// src-tauri/src/main.rs
-.invoke_handler(tauri::generate_handler![
-    // scanner module (28 commands)
-    commands::scanner::check_scan_permissions,
-    commands::scanner::request_elevation,
-    commands::scanner::get_interfaces,
-    commands::scanner::scan_network,
-    commands::scanner::scan_host,
-    commands::scanner::scan_custom_ports,
-    commands::scanner::get_security_findings,
-    commands::scanner::get_router_vulns,
-    commands::scanner::scan_udp_ports,
-    commands::scanner::get_scan_history,
-    commands::scanner::get_monitor_events,
-    commands::scanner::get_scan_progress,
-    commands::scanner::get_timeline,
-    commands::scanner::get_camera_findings,
-    commands::scanner::get_speed_history,
-    commands::scanner::get_presence_history,
-    commands::scanner::get_all_presence,
-    commands::scanner::block_device,
-    commands::scanner::unblock_device,
-    commands::scanner::get_blocked_devices,
-    commands::scanner::add_schedule_rule,
-    commands::scanner::remove_schedule_rule,
-    commands::scanner::get_schedule_rules,
-    commands::scanner::run_isp_benchmark,
-    commands::scanner::get_isp_history,
-    commands::scanner::get_bandwidth_stats,
-    commands::scanner::get_network_report,
-    commands::scanner::get_network_insights,
-    commands::scanner::get_networks,
-    commands::scanner::scan_interface,
-    // network module (7 commands)
-    commands::network::speed_test,
-    commands::network::get_network_info,
-    commands::network::wake_on_lan,
-    commands::network::dns_benchmark,
-    commands::network::traceroute,
-    commands::network::network_health_check,
-    commands::network::send_test_notification,
-    // settings module (2 commands)
-    commands::settings::get_settings,
-    commands::settings::save_settings,
-])
+tauri::Builder::default()
+    .plugin(tauri_plugin_os::init())
+    .plugin(tauri_plugin_shell::init())
+    .invoke_handler(tauri::generate_handler![
+        commands::scan::check_scan_permissions,
+        commands::scanner::request_elevation,
+        commands::scan::get_interfaces,
+        commands::scan::get_devices,
+        commands::scan::scan_network,
+        commands::scan::scan_host,
+        commands::scan::cancel_scan,
+        commands::scan::get_scan_progress,
+        commands::scan::get_monitor_events,
+        // ... network, security, database, settings, automation modules
+    ])
+    .setup(|app| { /* ScannerState, DB, monitor task, optional REST API */ })
 ```
 
-Every `#[tauri::command]` function must be listed here. If a command is missing from this list, `invoke()` on the frontend will fail with a "command not found" error.
+Every `#[tauri::command]` function must be listed here. If a command is missing, `invoke()` fails with "command not found". The same command list is compiled into the Android build.
 
 ## ScannerState: Shared Application State
 
@@ -100,6 +71,8 @@ pub struct ScannerState {
     pub monitor_events:  Arc<Mutex<Vec<MonitorEvent>>>,
     pub settings_dir:    Arc<Mutex<PathBuf>>,
     pub scan_progress:   Arc<Mutex<Option<ScanProgress>>>,
+    pub scan_lock:       Arc<tokio::sync::Mutex<()>>,
+    pub scan_cancel:     Arc<AtomicBool>,
     pub blocker:         Arc<Mutex<Option<ArpBlocker>>>,
 }
 ```
@@ -110,8 +83,9 @@ pub struct ScannerState {
 | `networks` | `Arc<Mutex<HashMap<String, NetworkResult>>>` | Per-interface scan results keyed by interface name |
 | `db` | `Arc<Mutex<Option<Database>>>` | SQLite database connection (may be `None` if init failed) |
 | `monitor_events` | `Arc<Mutex<Vec<MonitorEvent>>>` | Pending events from the background monitor (drained by frontend polling) |
-| `settings_dir` | `Arc<Mutex<PathBuf>>` | Path to `~/.config/openfing/` directory |
+| `settings_dir` | `Arc<Mutex<PathBuf>>` | Tauri app config directory (e.g. `~/.config/com.openfing.desktop`) |
 | `scan_progress` | `Arc<Mutex<Option<ScanProgress>>>` | Current scan progress (phase, count, message) or `None` |
+| `scan_lock` / `scan_cancel` | `tokio::sync::Mutex<()>` / `AtomicBool` | Prevents concurrent scans and supports cooperative cancellation |
 | `blocker` | `Arc<Mutex<Option<ArpBlocker>>>` | ARP spoofing engine for device blocking |
 
 Commands access state via Tauri's `State` extractor:
