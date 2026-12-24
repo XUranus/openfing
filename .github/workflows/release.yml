@@ -23,11 +23,13 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            appimage_arch: x86_64
           - arch: arm64
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            appimage_arch: aarch64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +69,35 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: npx tauri build --target ${{ matrix.target }} --bundles deb,appimage
+
+      - name: Strip bundled libwayland-client from AppImage
+        shell: bash
+        env:
+          APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
+        run: |
+          set -euo pipefail
+          appimage="$(find "target/${{ matrix.target }}/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' -type f | head -n 1)"
+          if [ -z "${appimage}" ]; then
+            echo "No AppImage bundle found" >&2
+            exit 1
+          fi
+          appimage="$(realpath "${appimage}")"
+          workdir="$(mktemp -d)"
+          trap 'rm -rf "${workdir}"' EXIT
+          cd "${workdir}"
+          "${appimage}" --appimage-extract >/dev/null
+          # The AppImage does not bundle Mesa/EGL; bundling an older
+          # libwayland-client breaks host Mesa EGL surfaceless initialization on
+          # rolling distros (EGL_BAD_ALLOC). Use the host's matching library.
+          rm -f squashfs-root/usr/lib/libwayland-client.so.0                 squashfs-root/usr/lib/x86_64-linux-gnu/libwayland-client.so.0
+          curl -fsSL --retry 3 -o appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
+          chmod +x appimagetool
+          repacked="${workdir}/repacked.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${APPIMAGE_ARCH}" \
+            ./appimagetool --no-appstream squashfs-root "${repacked}" >/dev/null
+          mv -f "${repacked}" "${appimage}"
+          ls -lh "${appimage}"
 
       - name: Collect Linux release assets
         shell: bash
@@ -191,6 +222,7 @@ jobs:
             --out "${out}" \
             "${apk}"
           "${apksigner}" verify --verbose "${out}" >/dev/null
+          rm -f "${out}.idsig"
           ls -la release-assets
 
       - uses: actions/upload-artifact@v4
