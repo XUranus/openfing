@@ -47,7 +47,9 @@ jobs:
             build-essential \
             curl \
             wget \
-            file
+            file \
+            squashfs-tools \
+            desktop-file-utils
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -70,7 +72,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: npx tauri build --target ${{ matrix.target }} --bundles deb,appimage
 
-      - name: Strip bundled libwayland-client from AppImage
+      - name: Patch AppImage (fix EGL_BAD_ALLOC)
         shell: bash
         env:
           APPIMAGE_ARCH: ${{ matrix.appimage_arch }}
@@ -82,26 +84,15 @@ jobs:
             exit 1
           fi
           appimage="$(realpath "${appimage}")"
-          workdir="$(mktemp -d)"
-          chmod 755 "${workdir}"
-          trap 'rm -rf "${workdir}"' EXIT
-          cd "${workdir}"
-          "${appimage}" --appimage-extract >/dev/null
-          # The AppImage does not bundle Mesa/EGL; bundling an older
-          # libwayland-client breaks host Mesa EGL surfaceless initialization on
-          # rolling distros (EGL_BAD_ALLOC). Use the host's matching library.
-          rm -f squashfs-root/usr/lib/libwayland-client.so.0 \
-                squashfs-root/usr/lib/x86_64-linux-gnu/libwayland-client.so.0
-          # Extracted files can inherit restrictive modes; appimagetool validates
-          # that all users can read/execute the AppDir contents.
-          chmod -R a+rX squashfs-root
-          curl -fsSL --retry 3 -o appimagetool \
-            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
-          chmod +x appimagetool
-          repacked="${workdir}/repacked.AppImage"
-          APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${APPIMAGE_ARCH}" \
-            ./appimagetool --no-appstream squashfs-root "${repacked}" >/dev/null
-          mv -f "${repacked}" "${appimage}"
+
+          tooldir="$(mktemp -d)"
+          trap 'rm -rf "${tooldir}"' EXIT
+          curl -fsSL --retry 3 -o "${tooldir}/appimagetool.AppImage"             "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
+          chmod +x "${tooldir}/appimagetool.AppImage"
+          (cd "${tooldir}" && APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool.AppImage --appimage-extract >/dev/null)
+          test -x "${tooldir}/squashfs-root/usr/bin/appimagetool"
+
+          ./scripts/patch-appimage.sh "${appimage}" "${APPIMAGE_ARCH}" "${tooldir}/squashfs-root/usr/bin/appimagetool"
           ls -lh "${appimage}"
 
       - name: Collect Linux release assets
