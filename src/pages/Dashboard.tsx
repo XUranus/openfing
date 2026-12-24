@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { invoke } from "@tauri-apps/api/core";
 import { useScan } from "../context/ScanContext";
 import { Wifi, Monitor, Shield, Activity, AlertCircle, ShieldAlert, Bell, X } from "lucide-react";
 import KpiCard from "../components/KpiCard";
@@ -102,6 +103,14 @@ export default function Dashboard() {
                 ))}
               </select>
             </div>
+          )}
+          {scanning && (
+            <button
+              className="btn btn-secondary"
+              onClick={() => { void invoke("cancel_scan").catch(() => {}); }}
+            >
+              {t("common.cancel")}
+            </button>
           )}
           <button
             className="btn btn-primary"

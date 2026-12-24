@@ -17,6 +17,7 @@ pub struct AppState {
     pub scanner: ScannerState,
     pub api_task: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub monitor_task: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    pub speed_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Check whether the current process has the raw-socket permissions needed for
@@ -44,6 +45,25 @@ pub async fn scan_network(
     state: State<'_, AppState>,
 ) -> Result<Vec<Device>, String> {
     scan_network_inner(interface, &state.scanner).await
+}
+
+/// Return the cached device list (including offline devices from the DB).
+/// Used by the frontend on startup and after background monitor updates.
+#[tauri::command]
+pub async fn get_devices(state: State<'_, AppState>) -> Result<Vec<Device>, String> {
+    state
+        .scanner
+        .last_results
+        .lock()
+        .map(|guard| guard.clone())
+        .map_err(|e| format!("Lock poisoned: {e}"))
+}
+
+/// Cancel the currently running network scan (cooperative cancellation).
+#[tauri::command]
+pub async fn cancel_scan(state: State<'_, AppState>) -> Result<bool, String> {
+    openfing_core::state::cancel_scan(&state.scanner);
+    Ok(true)
 }
 
 /// Scan a single host by IP address: ICMP ping, TCP/UDP port scan, reverse

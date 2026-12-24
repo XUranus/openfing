@@ -192,6 +192,10 @@ const zhTW: Record<TranslationKey, string> = {
   "timeline.deviceOnline": "裝置上線",
   "timeline.deviceOffline": "裝置離線",
   "timeline.latencySpike": "延遲飆升",
+  "timeline.autoBlock": "已自動封鎖",
+  "timeline.dailyLimit": "使用時限",
+  "timeline.autoSpeedTest": "自動測速",
+  "timeline.automationRule": "自動化規則",
 
   // 速度測試
   "speedTest.title": "速度測試",
@@ -230,6 +234,9 @@ const zhTW: Record<TranslationKey, string> = {
   "security.privacyScan": "隱私保護掃描",
   "security.routerSecurityScore": "路由器安全評分",
   "security.grade": "等級",
+  "security.gateway": "閘道",
+  "security.medium": "中危",
+  "security.low": "低危",
 
   // 洞察
   "insights.title": "網路洞察",
@@ -417,7 +424,7 @@ const zhTW: Record<TranslationKey, string> = {
   "settings.dbPath": "資料庫路徑",
   "settings.apiServer": "API 伺服器",
   "settings.apiEnabled": "啟用 API",
-  "settings.apiEnabledHint": "允許外部工具透過 HTTP 查詢裝置",
+  "settings.apiEnabledHint": "允許本機工具透過 HTTP 查詢裝置（127.0.0.1）",
   "settings.apiPort": "連接埠",
   "settings.apiKey": "API 金鑰",
   "settings.apiKeyHint": "留空表示不需要認證",
@@ -452,10 +459,13 @@ const zhTW: Record<TranslationKey, string> = {
   "wifi.fair": "一般",
   "wifi.weak": "較弱",
   "wifi.digitalFence": "周邊網路",
+  "wifi.channelOverlap": "2.4 GHz 頻道重疊",
+  "wifi.apCount": "{{count}} 個 AP",
 
   // 自動化
   // Bandwidth
   "bandwidth.title": "頻寬監控",
+  "bandwidth.estimateHint": "單一裝置頻寬是將網卡總吞吐量平均分配給線上裝置的估算值。",
   "bandwidth.totalDownload": "總下載",
   "bandwidth.totalUpload": "總上傳",
   "bandwidth.activeDevices": "活躍裝置",
@@ -523,12 +533,17 @@ const zhTW: Record<TranslationKey, string> = {
   "deviceDetail.clickToAddNotes": "點擊新增備註...",
   "deviceDetail.clickToRename": "點擊重新命名",
   "deviceDetail.saveName": "儲存名稱",
+  "deviceDetail.webTitle": "網頁標題",
+  "deviceDetail.webServer": "HTTP 服務",
+  "deviceDetail.upnpModel": "UPnP 型號",
+  "deviceDetail.netbiosName": "NetBIOS 名稱",
+  "deviceDetail.snmpDescr": "SNMP 描述",
 
   // 時間
-  "time.secondsAgo": "{n}秒前",
-  "time.minutesAgo": "{n}分鐘前",
-  "time.hoursAgo": "{n}小時前",
-  "time.daysAgo": "{n}天前",
+  "time.secondsAgo": "{{n}}秒前",
+  "time.minutesAgo": "{{n}}分鐘前",
+  "time.hoursAgo": "{{n}}小時前",
+  "time.daysAgo": "{{n}}天前",
 };
 
 export default zhTW;

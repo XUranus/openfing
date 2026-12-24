@@ -83,8 +83,8 @@ export default function Devices() {
         </div>
       ),
     },
-    { key: "ip", header: t("table.ipAddress"), width: 160, priority: 1, render: (d) => <span className="mono">{d.ip}</span> },
-    { key: "mac", header: t("table.macAddress"), width: 170, priority: 3, render: (d) => <span className="mono">{d.mac || "—"}</span> },
+    { key: "ip", header: t("table.ipAddress"), width: 130, priority: 1, render: (d) => <span className="mono">{d.ip}</span> },
+    { key: "mac", header: t("table.macAddress"), width: 150, priority: 3, render: (d) => <span className="mono">{d.mac || "—"}</span> },
     {
       key: "vendor", header: t("table.vendor"), priority: 2,
       render: (d) => (
@@ -95,7 +95,7 @@ export default function Devices() {
       ),
     },
     {
-      key: "os", header: "OS", width: 100, priority: 3,
+      key: "os", header: "OS", width: 72, priority: 3,
       render: (d) => (
         <div className="os-cell">
           {d.os_guess && <OsIcon os={d.os_guess} size={13} />}
@@ -104,7 +104,7 @@ export default function Devices() {
       ),
     },
     {
-      key: "status", header: t("table.status"), width: 50, priority: 1,
+      key: "status", header: t("table.status"), width: 76, priority: 1,
       render: (d) => (
         <span
           className="status-dot"
@@ -144,10 +144,10 @@ export default function Devices() {
           </button>
           {devices.length > 0 && (
             <div className="export-buttons">
-              <button className="btn-export" onClick={() => exportCSV(devices)} title={t("devices.exportCsv")}>
+              <button className="btn btn-secondary" onClick={() => exportCSV(devices)} title={t("devices.exportCsv")}>
                 <Download size={13} /> CSV
               </button>
-              <button className="btn-export" onClick={() => exportJSON(devices)} title={t("devices.exportJson")}>
+              <button className="btn btn-secondary" onClick={() => exportJSON(devices)} title={t("devices.exportJson")}>
                 <Download size={13} /> JSON
               </button>
             </div>

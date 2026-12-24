@@ -12,6 +12,7 @@ use crate::settings::{self, AppSettings};
 use crate::storage::Database;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Scan progress information (exposed to frontend)
@@ -65,6 +66,10 @@ pub struct ScannerState {
     pub settings_dir: Arc<Mutex<PathBuf>>,
     pub scan_progress: Arc<Mutex<Option<ScanProgress>>>,
     pub blocker: Arc<Mutex<Option<ArpBlocker>>>,
+    /// Serializes full network scans across manual, API and monitor paths.
+    pub scan_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Cooperative cancellation flag for the active scan.
+    pub scan_cancel: Arc<AtomicBool>,
 }
 
 impl ScannerState {
@@ -103,6 +108,8 @@ impl ScannerState {
             settings_dir: Arc::new(Mutex::new(config_dir.to_path_buf())),
             scan_progress: Arc::new(Mutex::new(None)),
             blocker: Arc::new(Mutex::new(None)),
+            scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+            scan_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -121,6 +128,8 @@ impl Default for ScannerState {
             )),
             scan_progress: Arc::new(Mutex::new(None)),
             blocker: Arc::new(Mutex::new(None)),
+            scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+            scan_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -285,6 +294,11 @@ pub fn clear_progress(state: &ScannerState) {
     *progress = None;
 }
 
+/// Request cancellation of the currently running scan.
+pub fn cancel_scan(state: &ScannerState) {
+    state.scan_cancel.store(true, Ordering::SeqCst);
+}
+
 /// Check if we have permission to create raw sockets (needed for ARP scan)
 pub fn check_scan_permissions() -> PermissionStatus {
     #[cfg(target_os = "android")]
@@ -364,12 +378,24 @@ async fn scan_network_impl(
     state: &ScannerState,
     record_history: bool,
 ) -> Result<Vec<Device>, String> {
+    let _scan_guard = match state.scan_lock.try_lock() {
+        Ok(guard) => guard,
+        Err(_) => return Err("A scan is already in progress".to_string()),
+    };
+
     let start = std::time::Instant::now();
+    state.scan_cancel.store(false, Ordering::SeqCst);
 
     set_progress(state, "arp", 0, "Starting ARP scan...");
 
     let config = build_scan_config(state);
-    let scanner = Scanner::with_config(interface.clone(), config);
+    let progress_state = state.clone();
+    let progress_cb: crate::scanner::ProgressCallback = Arc::new(move |phase, count, msg| {
+        set_progress(&progress_state, phase, count, msg);
+    });
+    let scanner = Scanner::with_config(interface.clone(), config)
+        .with_progress(progress_cb)
+        .with_cancel(state.scan_cancel.clone());
 
     set_progress(state, "arp", 0, &format!("Scanning {}...", interface.name));
 
@@ -443,8 +469,23 @@ pub async fn scan_host_inner(
     ip: &str,
     state: &ScannerState,
 ) -> Result<Device, String> {
+    let _scan_guard = match state.scan_lock.try_lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            return Err(
+                "A network scan is already in progress. Please wait for it to finish.".to_string(),
+            )
+        }
+    };
+    state.scan_cancel.store(false, Ordering::SeqCst);
     let config = build_scan_config(state);
-    let scanner = Scanner::with_config(interface, config);
+    let progress_state = state.clone();
+    let progress_cb: crate::scanner::ProgressCallback = Arc::new(move |phase, count, msg| {
+        set_progress(&progress_state, phase, count, msg);
+    });
+    let scanner = Scanner::with_config(interface, config)
+        .with_progress(progress_cb)
+        .with_cancel(state.scan_cancel.clone());
     let ip: std::net::IpAddr = ip
         .parse()
         .map_err(|e: std::net::AddrParseError| e.to_string())?;

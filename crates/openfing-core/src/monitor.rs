@@ -45,44 +45,72 @@ pub async fn run(state: ScannerState) {
 
     let mut first_cycle = true;
     let mut last_cycle_at: Option<std::time::Instant> = None;
+    let mut auto_scan_announced = false;
     loop {
         let app_settings = state::load_app_settings(&state);
-        let interval_secs = if app_settings.auto_scan_interval_secs == 0 {
-            60
-        } else {
+        // 0 means auto scanning is disabled ("Off (manual only)"); the monitor
+        // still runs local schedule/time-limit enforcement and speed tests.
+        let scan_enabled = app_settings.auto_scan_interval_secs > 0;
+        let interval_secs = if scan_enabled {
             app_settings.auto_scan_interval_secs.clamp(10, 86_400)
+        } else {
+            60
         };
         let delay = if first_cycle {
             first_cycle = false;
-            Duration::from_secs(2)
+            if scan_enabled {
+                Duration::from_secs(2)
+            } else {
+                Duration::from_secs(5)
+            }
         } else {
             Duration::from_secs(interval_secs)
         };
         tokio::time::sleep(delay).await;
 
-        let interfaces = match platform::get_interfaces() {
-            Ok(ifaces) => ifaces,
-            Err(e) => {
-                tracing::warn!("Monitor: failed to get interfaces: {}", e);
-                continue;
+        let (devices, events) = if scan_enabled {
+            if !auto_scan_announced {
+                auto_scan_announced = true;
+                tracing::info!(
+                    "Monitor: periodic auto scan enabled every {}s",
+                    interval_secs
+                );
             }
-        };
+            let interfaces = match platform::get_interfaces() {
+                Ok(ifaces) => ifaces,
+                Err(e) => {
+                    tracing::warn!("Monitor: failed to get interfaces: {}", e);
+                    continue;
+                }
+            };
 
-        let iface = match interfaces.into_iter().find(|i| !i.is_loopback && i.is_up) {
-            Some(i) => i,
-            None => continue,
-        };
+            let iface = match interfaces.into_iter().find(|i| !i.is_loopback && i.is_up) {
+                Some(i) => i,
+                None => continue,
+            };
 
-        // scan_network_inner handles the 90s timeout, fingerprinting, merging
-        // and persistence of the merged (including offline) device list.
-        let devices = match state::scan_network_for_monitor(iface.clone(), &state).await {
-            Ok(d) => d,
-            Err(e) => {
-                tracing::warn!("Monitor: scan failed: {}", e);
-                continue;
+            // scan_network_for_monitor handles timeouts, locking, fingerprinting,
+            // merging and persistence of the merged (including offline) device list.
+            let devices = match state::scan_network_for_monitor(iface.clone(), &state).await {
+                Ok(d) => d,
+                Err(e) => {
+                    if e.contains("in progress") {
+                        tracing::debug!("Monitor: skipping scan cycle: {}", e);
+                        continue;
+                    }
+                    tracing::warn!("Monitor: scan failed: {}", e);
+                    continue;
+                }
+            };
+            let events = monitor.update(devices.clone());
+            (devices, events)
+        } else {
+            if !auto_scan_announced {
+                auto_scan_announced = true;
+                tracing::info!("Monitor: periodic auto scan disabled (manual scans only)");
             }
+            (Vec::new(), Vec::new())
         };
-        let events = monitor.update(devices.clone());
 
         // Push events to shared state
         if !events.is_empty() {

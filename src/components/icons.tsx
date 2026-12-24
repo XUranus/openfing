@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  Router, Monitor, Smartphone, Tv, Printer, Camera, Gamepad2,
+  Router, Monitor, Laptop, Smartphone, Tv, Printer, Camera, Gamepad2,
   Server, Cpu, HelpCircle, Tablet,
   Wifi, MonitorSmartphone, Globe, Network, Cable, Radio,
   Watch, Speaker, HardDrive,
@@ -25,8 +25,9 @@ export function DeviceTypeIcon({ type, size = 16, className }: IconProps) {
     case "network_device":
       return <Router {...props} />;
     case "desktop":
-    case "laptop":
       return <Monitor {...props} />;
+    case "laptop":
+      return <Laptop {...props} />;
     case "smartphone":
       return <Smartphone {...props} />;
     case "tablet":

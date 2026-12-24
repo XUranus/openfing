@@ -253,7 +253,7 @@ export default function Automation() {
                     {rule.enabled ? <ToggleRight size={20} color="var(--success)" /> : <ToggleLeft size={20} />}
                   </button>
                   <button className="btn-icon" onClick={() => handleDelete(rule.id)} title={t("automation.delete")}>
-                    <Trash2 size={16} color="var(--error)" />
+                    <Trash2 size={16} color="var(--danger)" />
                   </button>
                 </div>
               </div>

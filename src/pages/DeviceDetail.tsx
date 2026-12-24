@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
 import { useScan } from "../context/ScanContext";
-import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle, Zap, Clock, Calendar, Activity } from "lucide-react";
+import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle, Zap, Clock, Calendar, Activity, RefreshCw } from "lucide-react";
 import type { Device, Port, PresenceEvent } from "../types";
 import { DeviceTypeIcon, VendorLogo, OsIcon } from "../components/icons";
 import GlassTable from "../components/GlassTable";
@@ -39,8 +39,8 @@ export default function DeviceDetail() {
       setCustomName(existing.custom_name || "");
       setNotes(existing.notes || "");
     }
-    // Deep scan exactly once per IP
-    if (scannedRef.current !== ip) {
+    // Only auto-scan when opening a device directly (no cached record).
+    if (!existing && scannedRef.current !== ip) {
       scannedRef.current = ip;
       doScan(ip);
     }
@@ -191,7 +191,7 @@ export default function DeviceDetail() {
               autoFocus
               placeholder={device.hostname || device.ip}
             />
-            <button className="btn-sm" onClick={saveCustomName} aria-label={t("deviceDetail.saveName")}>✓</button>
+            <button className="btn btn-sm" onClick={saveCustomName} aria-label={t("deviceDetail.saveName")}>✓</button>
           </div>
         ) : (
           <h2 tabIndex={0} role="button" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setCustomName(device.custom_name || ""); setEditingName(true); } }} onClick={() => { setCustomName(device.custom_name || ""); setEditingName(true); }} style={{ cursor: 'pointer' }} title={t("deviceDetail.clickToRename")}>
@@ -200,12 +200,15 @@ export default function DeviceDetail() {
           </h2>
         )}
         {loading && <Loader size={16} className="spin" />}
+        <button className="btn btn-secondary" onClick={() => ip && doScan(ip)} disabled={loading} title={t("common.refresh")}>
+          <RefreshCw size={16} className={loading ? "spin" : ""} /> {t("common.refresh")}
+        </button>
         <button className="btn btn-secondary" onClick={() => navigate(`/devices/${ip}/history`)} title={t("deviceHistory.title")}>
           <Clock size={16} /> {t("deviceDetail.history")}
         </button>
         {device.mac && (
           <button
-            className="btn btn-wake"
+            className="btn btn-primary btn-wake"
             onClick={handleWakeOnLan}
             disabled={wolSent}
             title={t("deviceDetail.wakeOnLanTitle", { mac: device.mac })}
@@ -267,6 +270,36 @@ export default function DeviceDetail() {
               <>
                 <dt>{t("deviceDetail.model") || "Model"}</dt>
                 <dd><span className="badge model-badge">{device.device_model}</span></dd>
+              </>
+            )}
+            {device.http_title && (
+              <>
+                <dt>{t("deviceDetail.webTitle")}</dt>
+                <dd>{device.http_title}</dd>
+              </>
+            )}
+            {device.http_server && (
+              <>
+                <dt>{t("deviceDetail.webServer")}</dt>
+                <dd className="mono">{device.http_server}</dd>
+              </>
+            )}
+            {device.upnp_model_name && (
+              <>
+                <dt>{t("deviceDetail.upnpModel")}</dt>
+                <dd>{device.upnp_model_name}{device.upnp_friendly_name ? ` (${device.upnp_friendly_name})` : ""}</dd>
+              </>
+            )}
+            {device.netbios_name && (
+              <>
+                <dt>{t("deviceDetail.netbiosName")}</dt>
+                <dd>{device.netbios_name}</dd>
+              </>
+            )}
+            {device.snmp_sys_descr && (
+              <>
+                <dt>{t("deviceDetail.snmpDescr")}</dt>
+                <dd title={device.snmp_sys_descr} style={{ maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{device.snmp_sys_descr}</dd>
               </>
             )}
             <dt>{t("deviceDetail.type")}</dt>
@@ -434,14 +467,14 @@ export default function DeviceDetail() {
             className="custom-port-input"
           />
           <button
-            className="btn-primary"
+            className="btn btn-primary"
             onClick={handleCustomPortScan}
             disabled={scanningPorts}
           >
             {scanningPorts ? t("deviceDetail.scanningPorts") : t("deviceDetail.scanTcp")}
           </button>
           <button
-            className="btn-secondary"
+            className="btn btn-secondary"
             onClick={handleUdpScan}
             disabled={scanningPorts}
           >

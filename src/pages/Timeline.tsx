@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { TimelineEvent } from "../types";
 import { useTranslation } from "../i18n";
+import { localizeTimelineDetail } from "../i18n/backendText";
 
 function EventIcon({ type }: { type: string }) {
   switch (type) {
@@ -43,18 +44,22 @@ function EventBadge({ type }: { type: string }) {
     latency_spike: t("timeline.latency"),
     internet_down: t("timeline.internetDown"),
     internet_up: t("timeline.internetUp"),
+    auto_block: t("timeline.autoBlock"),
+    daily_limit: t("timeline.dailyLimit"),
+    auto_speed_test: t("timeline.autoSpeedTest"),
+    automation_rule: t("timeline.automationRule"),
   };
   const cls = type.replace(/_/g, "-");
   return <span className={`event-badge event-badge-${cls}`}>{labels[type] || type}</span>;
 }
 
-function formatTime(ts: number): string {
+function formatTime(ts: number, locale: string): string {
   const date = new Date(ts * 1000);
-  return date.toLocaleString();
+  return date.toLocaleString(locale);
 }
 
 export default function Timeline() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,12 +189,14 @@ export default function Timeline() {
                   {event.ip && (
                     <span className="timeline-ip">{event.ip}</span>
                   )}
-                  <span className="timeline-time" title={formatTime(event.timestamp)}>
+                  <span className="timeline-time" title={formatTime(event.timestamp, locale)}>
                     {timeAgo(event.timestamp)}
                   </span>
                 </div>
                 {event.detail && (
-                  <p className="timeline-detail">{event.detail}</p>
+                  <p className="timeline-detail">
+                    {localizeTimelineDetail(event.event_type, event.detail, locale)}
+                  </p>
                 )}
               </div>
             </motion.div>

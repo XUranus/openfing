@@ -18,17 +18,29 @@ pub async fn ping_with_ttl(host: IpAddr) -> Result<(f64, u8)> {
     ping_with_ttl_and_timeout(host, PING_TIMEOUT_MS).await
 }
 
-/// Ping a single host with custom timeout, return (RTT in ms, TTL from reply)
+/// Ping a single host with custom total timeout, return (RTT in ms, TTL from reply)
 async fn ping_with_ttl_and_timeout(host: IpAddr, timeout_ms: u64) -> Result<(f64, u8)> {
     let client = Client::new(&PingConfig::default())?;
-    let mut pinger = client.pinger(host, surge_ping::PingIdentifier(0)).await;
-    pinger.timeout(std::time::Duration::from_millis(timeout_ms));
+    ping_with_client(&client, host, timeout_ms, 0, PING_COUNT).await
+}
+
+async fn ping_with_client(
+    client: &Client,
+    host: IpAddr,
+    timeout_ms: u64,
+    ident: u16,
+    attempts: u32,
+) -> Result<(f64, u8)> {
+    let attempts = attempts.max(1);
+    let per_attempt = (timeout_ms / attempts as u64).max(50);
+    let mut pinger = client.pinger(host, surge_ping::PingIdentifier(ident)).await;
+    pinger.timeout(std::time::Duration::from_millis(per_attempt));
 
     let mut total_rtt = 0.0;
     let mut received = 0;
     let mut last_ttl: u8 = 0;
 
-    for i in 0..PING_COUNT {
+    for i in 0..attempts {
         match pinger.ping(surge_ping::PingSequence(i as u16), &[]).await {
             Ok((packet, rtt)) => {
                 total_rtt += rtt.as_secs_f64() * 1000.0;
@@ -36,6 +48,9 @@ async fn ping_with_ttl_and_timeout(host: IpAddr, timeout_ms: u64) -> Result<(f64
                 if let surge_ping::IcmpPacket::V4(ref v4) = packet {
                     last_ttl = v4.get_ttl().unwrap_or(0);
                 }
+                // One successful reply is enough; avoids waiting for the
+                // second probe on responsive hosts.
+                break;
             }
             Err(e) => {
                 debug!("Ping to {} failed: {}", host, e);
@@ -99,38 +114,40 @@ pub async fn ping_sweep_with_timeout(
         _ => anyhow::bail!("IPv4 required"),
     };
 
-    let mut results = Vec::new();
     let timeout_ms = timeout_ms.max(50);
+    let client = std::sync::Arc::new(Client::new(&PingConfig::default())?);
 
-    // Bound concurrency to 64 hosts at a time to avoid creating hundreds of
-    // raw sockets simultaneously.
-    for chunk_start in (1..=host_count).step_by(64) {
-        let chunk_end = (chunk_start + 64).min(host_count + 1);
-        let mut handles = Vec::new();
-        for i in chunk_start..chunk_end {
+    // Build targets with a stable index used as a unique ping identifier.
+    let targets: Vec<(u16, IpAddr)> = (1..=host_count)
+        .filter_map(|i| {
             let target = IpAddr::V4(Ipv4Addr::from(net_u32 + i));
             if target == iface_ip {
-                continue;
+                None
+            } else {
+                Some((((i - 1) % 65534 + 1) as u16, target))
             }
-            handles.push(tokio::spawn(async move {
-                match ping_with_ttl_and_timeout(target, timeout_ms).await {
-                    Ok((rtt, ttl)) => Some((target, rtt, ttl)),
+        })
+        .collect();
+
+    use futures::stream::StreamExt;
+    let results: Vec<(IpAddr, f64, u8)> = futures::stream::iter(targets)
+        .map(|(ident, target)| {
+            let client = client.clone();
+            async move {
+                match ping_with_client(&client, target, timeout_ms, ident, PING_COUNT).await {
+                    Ok((rtt, ttl)) => {
+                        debug!("Ping reply: {} ({}ms, ttl={})", target, rtt, ttl);
+                        Some((target, rtt, ttl))
+                    }
                     Err(_) => None,
                 }
-            }));
-        }
-
-        for handle in handles {
-            match handle.await {
-                Ok(Some(entry)) => {
-                    debug!("Ping reply: {} ({}ms, ttl={})", entry.0, entry.1, entry.2);
-                    results.push(entry);
-                }
-                Ok(None) => {}
-                Err(e) => tracing::warn!("Ping task panicked: {}", e),
             }
-        }
-    }
+        })
+        // Shared single socket handles hundreds of concurrent probes.
+        .buffer_unordered(256)
+        .filter_map(|entry| async move { entry })
+        .collect()
+        .await;
 
     info!("ICMP sweep complete: {} hosts responded", results.len());
     Ok(results)

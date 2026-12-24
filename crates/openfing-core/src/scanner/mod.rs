@@ -18,6 +18,8 @@ use crate::model::*;
 use anyhow::Result;
 use futures::future::join_all;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tracing::{debug, info};
 
 type DeviceProbeResult = (
@@ -48,10 +50,14 @@ impl Default for ScanConfig {
     }
 }
 
+pub type ProgressCallback = Arc<dyn Fn(&str, usize, &str) + Send + Sync>;
+
 /// Main scanner that orchestrates all discovery methods
 pub struct Scanner {
     interface: NetworkInterface,
     config: ScanConfig,
+    progress: Option<ProgressCallback>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl Scanner {
@@ -59,15 +65,53 @@ impl Scanner {
         Self {
             interface,
             config: ScanConfig::default(),
+            progress: None,
+            cancel: None,
         }
     }
 
     pub fn with_config(interface: NetworkInterface, config: ScanConfig) -> Self {
-        Self { interface, config }
+        Self {
+            interface,
+            config,
+            progress: None,
+            cancel: None,
+        }
+    }
+
+    pub fn with_progress(mut self, progress: ProgressCallback) -> Self {
+        self.progress = Some(progress);
+        self
+    }
+
+    pub fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    fn report(&self, phase: &str, discovered: usize, message: &str) {
+        if let Some(cb) = &self.progress {
+            cb(phase, discovered, message);
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .map(|c| c.load(Ordering::SeqCst))
+            .unwrap_or(false)
+    }
+
+    fn check_cancelled(&self) -> Result<()> {
+        if self.is_cancelled() {
+            anyhow::bail!("Scan cancelled");
+        }
+        Ok(())
     }
 
     /// Perform a full network scan: ARP + ICMP + reverse DNS
     pub async fn full_scan(&self) -> Result<Vec<Device>> {
+        self.check_cancelled()?;
         // 1. Device discovery — try raw-socket ARP first, fall back to rootless
         let mut devices = match arp::scan_subnet(&self.interface).await {
             Ok(devices) if !devices.is_empty() => devices,
@@ -83,9 +127,25 @@ impl Scanner {
             }
         };
 
+        self.check_cancelled()?;
+        self.report(
+            "discovery",
+            devices.len(),
+            &format!(
+                "Found {} device(s) via ARP, running ICMP sweep...",
+                devices.len()
+            ),
+        );
+
         // 2. ICMP ping sweep for any missed hosts
         let ping_results =
             icmp::ping_sweep_with_timeout(&self.interface, self.config.scan_timeout_ms).await?;
+        self.check_cancelled()?;
+        self.report(
+            "discovery",
+            devices.len(),
+            &format!("ICMP sweep: {} host(s) responded", ping_results.len()),
+        );
 
         // Merge ping results into device list
         for (ip, rtt, ttl) in ping_results {
@@ -201,6 +261,13 @@ impl Scanner {
             }
         }
 
+        self.check_cancelled()?;
+        self.report(
+            "ports",
+            devices.len(),
+            &format!("Port scanning {} device(s)...", devices.len()),
+        );
+
         // 5. TCP + UDP port scan all remote devices in parallel
         let config = self.config.clone();
         let iface_ip = self.interface.ip;
@@ -270,6 +337,13 @@ impl Scanner {
             }
         }
 
+        self.check_cancelled()?;
+        self.report(
+            "probe",
+            devices.len(),
+            &format!("Probing {} device(s) for services...", devices.len()),
+        );
+
         // 6. Extended probes — run concurrently across all remote devices
         let probe_ips: Vec<(IpAddr, bool)> = devices
             .iter()
@@ -315,6 +389,13 @@ impl Scanner {
                     device.snmp_sys_descr = info.sys_descr;
                 }
                 if let Some(h) = http {
+                    if device.device_model.is_none() {
+                        if let Some(title) = &h.title {
+                            if !title.is_empty() {
+                                device.device_model = Some(title.clone());
+                            }
+                        }
+                    }
                     device.http_server = h.server;
                     device.http_title = h.title;
                 }
@@ -387,11 +468,14 @@ impl Scanner {
             }
         }
 
+        self.check_cancelled()?;
+        self.report("done", devices.len(), "Scan complete");
         Ok(devices)
     }
 
     /// Scan a single host: port scan + service detection
     pub async fn scan_host(&self, ip: IpAddr) -> Result<Device> {
+        self.check_cancelled()?;
         let mut device = Device::new(ip);
         device.is_gateway = self.interface.gateway == Some(ip);
         device.is_local = self.interface.ip == ip;

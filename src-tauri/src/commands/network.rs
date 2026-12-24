@@ -19,9 +19,21 @@ use tauri::State;
 /// Records the result to the database if available.
 #[tauri::command]
 pub async fn speed_test(state: State<'_, AppState>) -> Result<SpeedTestResult, String> {
-    let result = openfing_core::network::speed::run_speed_test()
-        .await
-        .map_err(|e| e.to_string())?;
+    use std::sync::atomic::Ordering;
+    state.speed_cancel.store(false, Ordering::SeqCst);
+    let cancel = state.speed_cancel.clone();
+    let cancel_future = async move {
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    let result = tokio::select! {
+        _ = cancel_future => return Err("Speed test cancelled".to_string()),
+        r = openfing_core::network::speed::run_speed_test() => r.map_err(|e| e.to_string())?,
+    };
 
     // Record to DB
     let db_guard = state.scanner.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -38,6 +50,15 @@ pub async fn speed_test(state: State<'_, AppState>) -> Result<SpeedTestResult, S
     }
 
     Ok(result)
+}
+
+/// Cancel an in-progress speed test.
+#[tauri::command]
+pub async fn cancel_speed_test(state: State<'_, AppState>) -> Result<bool, String> {
+    state
+        .speed_cancel
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(true)
 }
 
 /// Benchmark multiple DNS servers and return latency comparisons.

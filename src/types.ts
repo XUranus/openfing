@@ -54,6 +54,13 @@ export interface Device {
   is_gateway: boolean;
   is_local: boolean;
   device_model: string | null;
+  netbios_name?: string | null;
+  snmp_sys_descr?: string | null;
+  upnp_friendly_name?: string | null;
+  upnp_model_name?: string | null;
+  upnp_device_type?: string | null;
+  http_server?: string | null;
+  http_title?: string | null;
   custom_name: string | null;
   notes: string | null;
   first_seen?: number;

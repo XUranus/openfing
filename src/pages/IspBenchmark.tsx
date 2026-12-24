@@ -89,7 +89,7 @@ export default function IspBenchmark() {
       {error && <div className="error-banner">{error}</div>}
 
       {result && (
-        <div className="speed-results">
+        <div className="speed-results isp-results">
           <div className="speed-card main">
             <ArrowDown size={18} className="download-icon" />
             <div className="speed-value">{result.download_mbps.toFixed(1)}</div>

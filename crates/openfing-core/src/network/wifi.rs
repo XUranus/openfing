@@ -171,42 +171,170 @@ mod linux_wifi {
     use std::process::Command;
 
     pub fn scan_wifi_linux(interface: &str) -> anyhow::Result<Vec<WifiNetwork>> {
-        let output = Command::new("iw")
-            .args(["dev", interface, "scan"])
-            .output()?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("iw scan failed: {stderr}");
+        let iw_result = Command::new("iw").args(["dev", interface, "scan"]).output();
+        match iw_result {
+            Ok(output) if output.status.success() => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let networks = parse_iw_scan(&stdout);
+                info!("WiFi scan found {} networks via iw", networks.len());
+                Ok(networks)
+            }
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                // Fall back to NetworkManager if iw is not usable (often missing
+                // CAP_NET_ADMIN or the iw package is not installed).
+                if let Some(networks) = scan_wifi_nmcli() {
+                    info!("WiFi scan found {} networks via nmcli", networks.len());
+                    return Ok(networks);
+                }
+                anyhow::bail!(
+                    "WiFi scan failed: {}. Install `iw` and grant CAP_NET_ADMIN, or make sure NetworkManager (`nmcli`) is available.",
+                    if stderr.is_empty() { "unknown iw error" } else { &stderr }
+                );
+            }
+            Err(e) => {
+                if let Some(networks) = scan_wifi_nmcli() {
+                    info!("WiFi scan found {} networks via nmcli", networks.len());
+                    return Ok(networks);
+                }
+                anyhow::bail!(
+                    "WiFi scanning requires `iw` ({e}) or NetworkManager (`nmcli`). Install one of them and try again."
+                );
+            }
         }
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let networks = parse_iw_scan(&stdout);
-        info!(
-            "WiFi scan found {} networks on {}",
-            networks.len(),
-            interface
-        );
-        Ok(networks)
     }
 
     pub fn get_connected_info_linux(interface: &str) -> Option<WifiNetwork> {
-        let output = Command::new("iw")
-            .args(["dev", interface, "link"])
-            .output()
-            .ok()?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        parse_iw_link(&stdout)
+        if let Ok(output) = Command::new("iw").args(["dev", interface, "link"]).output() {
+            if output.status.success() {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                if let Some(info) = parse_iw_link(&stdout) {
+                    return Some(info);
+                }
+            }
+        }
+        scan_wifi_nmcli().and_then(|nets| nets.into_iter().find(|n| n.is_connected))
     }
 
     pub fn find_wifi_interface_linux() -> Option<String> {
-        let output = Command::new("iw").args(["dev"]).output().ok()?;
+        if let Ok(output) = Command::new("iw").args(["dev"]).output() {
+            if output.status.success() {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                for line in stdout.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("Interface") {
+                        return trimmed.split_whitespace().nth(1).map(|s| s.to_string());
+                    }
+                }
+            }
+        }
+        // Fallback: ask NetworkManager for a wifi device.
+        let output = Command::new("nmcli")
+            .args(["-t", "-f", "DEVICE,TYPE", "dev"])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in stdout.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("Interface") {
-                return trimmed.split_whitespace().nth(1).map(|s| s.to_string());
+            let (dev, kind) = line.split_once(':')?;
+            if kind == "wifi" {
+                return Some(dev.to_string());
             }
         }
         None
+    }
+
+    fn split_nmcli_fields(line: &str) -> Vec<String> {
+        let mut fields = Vec::new();
+        let mut current = String::new();
+        let mut chars = line.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    }
+                }
+                ':' => fields.push(std::mem::take(&mut current)),
+                _ => current.push(c),
+            }
+        }
+        fields.push(current);
+        fields
+    }
+
+    fn scan_wifi_nmcli() -> Option<Vec<WifiNetwork>> {
+        let output = Command::new("nmcli")
+            .args([
+                "-t",
+                "-f",
+                "IN-USE,SSID,BSSID,CHAN,FREQ,SIGNAL,SECURITY",
+                "dev",
+                "wifi",
+                "list",
+            ])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut networks = Vec::new();
+        for line in stdout.lines() {
+            let fields = split_nmcli_fields(line);
+            if fields.len() < 7 {
+                continue;
+            }
+            let in_use = fields[0].trim() == "*";
+            let ssid = fields[1].clone();
+            let bssid = fields[2].to_lowercase();
+            let channel = fields[3]
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            let frequency_mhz = fields[4]
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0);
+            let signal_pct = fields[5].parse::<i32>().unwrap_or(0).clamp(0, 100);
+            let signal_dbm = -100 + signal_pct / 2;
+            let security = fields[6].trim();
+            let encryption = if security.is_empty() || security == "--" {
+                "Open".to_string()
+            } else if security.contains("WPA3") {
+                if security.contains("WPA2") {
+                    "WPA2/WPA3".to_string()
+                } else {
+                    "WPA3".to_string()
+                }
+            } else if security.contains("WPA2") {
+                "WPA2".to_string()
+            } else if security.contains("WPA") {
+                "WPA".to_string()
+            } else if security.contains("WEP") {
+                "WEP".to_string()
+            } else {
+                security.to_string()
+            };
+            networks.push(WifiNetwork {
+                ssid,
+                bssid,
+                signal_dbm,
+                channel,
+                frequency_mhz,
+                encryption,
+                is_connected: in_use,
+            });
+        }
+        if networks.is_empty() {
+            None
+        } else {
+            Some(networks)
+        }
     }
 
     fn parse_iw_scan(output: &str) -> Vec<WifiNetwork> {

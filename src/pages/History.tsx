@@ -52,7 +52,7 @@ export default function ScanHistory() {
         <h2>
           <HistoryIcon size={18} /> {t("history.title")}
         </h2>
-        <button className="btn-secondary" onClick={loadHistory} disabled={loading}>
+        <button className="btn btn-secondary" onClick={loadHistory} disabled={loading}>
           <RefreshCw size={16} className={loading ? "spin" : ""} />
         </button>
       </div>

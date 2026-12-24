@@ -30,6 +30,8 @@ pub fn run() {
             commands::scan::check_scan_permissions,
             commands::scanner::request_elevation,
             commands::scan::get_interfaces,
+            commands::scan::get_devices,
+            commands::scan::cancel_scan,
             commands::scan::scan_network,
             commands::scan::scan_host,
             commands::scan::get_scan_progress,
@@ -38,6 +40,7 @@ pub fn run() {
             commands::scan::scan_udp_ports,
             commands::scan::discover_dhcp_leases,
             commands::network::speed_test,
+            commands::network::cancel_speed_test,
             commands::network::dns_benchmark,
             commands::network::traceroute,
             commands::network::network_health_check,
@@ -117,6 +120,7 @@ pub fn run() {
                 scanner,
                 api_task: std::sync::Mutex::new(None),
                 monitor_task: std::sync::Mutex::new(Some(monitor_handle)),
+                speed_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             };
             app.manage(app_state);
             {

@@ -55,7 +55,7 @@ export default function DnsBenchmark() {
             placeholder={t("dns.domainPlaceholder")}
             className="dns-domain-input"
           />
-          <button className="btn-primary" onClick={runBenchmark} disabled={loading}>
+          <button className="btn btn-primary" onClick={runBenchmark} disabled={loading}>
             {loading ? <RefreshCw size={16} className="spin" /> : <Zap size={16} />}
             {loading ? t("dns.testing") : t("dns.runBenchmark")}
           </button>
@@ -106,7 +106,9 @@ export default function DnsBenchmark() {
               <div className="kpi-icon"><Timer size={16} /></div>
               <div className="kpi-body">
                 <span className="kpi-value">
-                  {report.results[0]?.avg_ms.toFixed(1)}ms
+                  {report.results[0] && report.results[0].success_rate > 0
+                    ? `${report.results[0].avg_ms.toFixed(1)}ms`
+                    : "—"}
                 </span>
                 <span className="kpi-label">{t("dns.bestLatency")}</span>
               </div>
@@ -127,9 +129,9 @@ export default function DnsBenchmark() {
                 ),
               },
               { key: "ip", header: "IP", priority: 2, render: (r) => <span className="mono">{r.ip}</span> },
-              { key: "avg", header: t("dns.avg"), priority: 1, render: (r) => `${r.avg_ms.toFixed(1)}ms` },
-              { key: "min", header: t("dns.min"), priority: 3, render: (r) => `${r.min_ms.toFixed(1)}ms` },
-              { key: "max", header: t("dns.max"), priority: 3, render: (r) => `${r.max_ms.toFixed(1)}ms` },
+              { key: "avg", header: t("dns.avg"), priority: 1, render: (r) => r.success_rate > 0 ? `${r.avg_ms.toFixed(1)}ms` : "—" },
+              { key: "min", header: t("dns.min"), priority: 3, render: (r) => r.success_rate > 0 ? `${r.min_ms.toFixed(1)}ms` : "—" },
+              { key: "max", header: t("dns.max"), priority: 3, render: (r) => r.success_rate > 0 ? `${r.max_ms.toFixed(1)}ms` : "—" },
               { key: "success", header: t("dns.success"), priority: 2, render: (r) => `${(r.success_rate * 100).toFixed(0)}%` },
             ] as Column<DnsBenchmarkResult>[]}
             data={report.results}

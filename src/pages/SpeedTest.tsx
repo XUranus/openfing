@@ -92,7 +92,10 @@ export default function SpeedTest() {
       setResult(r);
       loadHistory();
     } catch (e) {
-      setError(String(e));
+      const msg = String(e);
+      if (!msg.includes("cancelled")) {
+        setError(msg);
+      }
     } finally {
       clearInterval(progressInterval);
       setTesting(false);
@@ -148,13 +151,13 @@ export default function SpeedTest() {
         {testing && (
           <>
             <motion.div
-              className="radar-ripple"
+              
               style={{ position: "absolute", width: 180, height: 180, borderRadius: "50%", border: "1px solid rgba(91, 91, 246, 0.15)" }}
               animate={{ scale: [1, 2.5], opacity: [0.4, 0] }}
               transition={{ duration: 2, repeat: Infinity, ease: "easeOut" }}
             />
             <motion.div
-              className="radar-ripple"
+              
               style={{ position: "absolute", width: 180, height: 180, borderRadius: "50%", border: "1px solid rgba(91, 91, 246, 0.1)" }}
               animate={{ scale: [1, 2.5], opacity: [0.3, 0] }}
               transition={{ duration: 2, repeat: Infinity, ease: "easeOut", delay: 0.6 }}
@@ -185,6 +188,15 @@ export default function SpeedTest() {
               <><Activity size={28} /> {t("speedTest.startTest")}</>
             )}
           </motion.button>
+        )}
+        {testing && (
+          <button
+            className="btn btn-secondary"
+            style={{ marginLeft: 16, alignSelf: "center" }}
+            onClick={() => { void invoke("cancel_speed_test").catch(() => {}); }}
+          >
+            {t("common.cancel")}
+          </button>
         )}
       </div>
 

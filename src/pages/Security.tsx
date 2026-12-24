@@ -1,16 +1,31 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
-import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Info, Router, Camera, Eye } from "lucide-react";
+import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Info, Router, Camera, Eye, CheckCircle2, XCircle } from "lucide-react";
 import type { SecurityFinding, RouterVulnFinding, CameraFinding, PrivacyFinding, RouterSecurityScore } from "../types";
 import { useTranslation } from "../i18n";
+import {
+  localizeSecurityFinding,
+  localizeRouterVuln,
+  localizeRouterCheck,
+  localizeCameraFinding,
+  localizePrivacyFinding,
+} from "../i18n/backendText";
 
 type DeviceFindings = [string, SecurityFinding[]];
 type RouterFindings = [string, RouterVulnFinding[]];
 
 function SeverityBadge({ severity }: { severity: string }) {
+  const { t, locale } = useTranslation();
   const cls = severity.toLowerCase();
-  return <span className={`severity-badge severity-${cls}`}>{severity}</span>;
+  let label = severity;
+  if (locale !== "en") {
+    if (cls === "critical") label = t("security.critical");
+    else if (cls === "high") label = t("security.high");
+    else if (cls === "medium") label = t("security.medium");
+    else if (cls === "low") label = t("security.low");
+  }
+  return <span className={`severity-badge severity-${cls}`}>{label}</span>;
 }
 
 function SeverityIcon({ severity }: { severity: string }) {
@@ -26,7 +41,7 @@ function SeverityIcon({ severity }: { severity: string }) {
 }
 
 export default function Security() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [findings, setFindings] = useState<DeviceFindings[]>([]);
   const [routerVulns, setRouterVulns] = useState<RouterFindings[]>([]);
   const [cameraFindings, setCameraFindings] = useState<CameraFinding[]>([]);
@@ -46,17 +61,26 @@ export default function Security() {
         invoke<PrivacyFinding[]>("get_privacy_findings"),
         invoke<[string, RouterSecurityScore][]>("get_router_security_scores").catch((e) => { console.warn("Router scores unavailable:", e); return [] as [string, RouterSecurityScore][]; }),
       ]);
-      setFindings(secResult);
-      setRouterVulns(routerResult);
-      setCameraFindings(cameraResult);
-      setPrivacyFindings(privacyResult);
-      setRouterScores(scoreResult);
+      setFindings(
+        secResult.map(([ip, list]) => [ip, list.map((f) => localizeSecurityFinding(f, locale))] as DeviceFindings)
+      );
+      setRouterVulns(
+        routerResult.map(([ip, list]) => [ip, list.map((v) => localizeRouterVuln(v, locale))] as RouterFindings)
+      );
+      setCameraFindings(cameraResult.map((f) => localizeCameraFinding(f, locale)));
+      setPrivacyFindings(privacyResult.map((f) => localizePrivacyFinding(f, locale)));
+      setRouterScores(
+        scoreResult.map(([ip, s]) => [
+          ip,
+          { ...s, checks: s.checks.map((c) => localizeRouterCheck(c, locale)) },
+        ] as [string, RouterSecurityScore])
+      );
     } catch (e) {
       setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     loadFindings();
@@ -87,7 +111,7 @@ export default function Security() {
         <h2>
           <Shield size={18} /> {t("security.title")}
         </h2>
-        <button className="btn-secondary" onClick={loadFindings} disabled={loading}>
+        <button className="btn btn-secondary" onClick={loadFindings} disabled={loading}>
           {loading ? t("common.scanning") : t("common.refresh")}
         </button>
       </div>
@@ -215,7 +239,7 @@ export default function Security() {
               >
                 <div className="security-device-header">
                   <Router size={16} />
-                  <strong>{ip} (Gateway)</strong>
+                  <strong>{ip} ({t("security.gateway")})</strong>
                   <span className="badge">{t("security.issueCount", { count: vulns.length })}</span>
                 </div>
                 <div className="security-findings">
@@ -271,7 +295,9 @@ export default function Security() {
                   <div className="security-findings" style={{ marginTop: 8 }}>
                     {scoreData.checks.map((check, i) => (
                       <div key={i} className="security-finding" style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
-                        <span style={{ fontSize: "1.1rem" }}>{check.passed ? "✅" : "❌"}</span>
+                        {check.passed
+                          ? <CheckCircle2 size={16} style={{ color: "var(--success)", flexShrink: 0 }} />
+                          : <XCircle size={16} style={{ color: "var(--danger)", flexShrink: 0 }} />}
                         <div>
                           <span className="finding-title" style={{ fontWeight: check.passed ? 400 : 600 }}>{check.name}</span>
                           <p className="finding-desc" style={{ margin: 0, fontSize: "0.8rem", opacity: 0.7 }}>{check.description}</p>
@@ -316,7 +342,7 @@ export default function Security() {
                     <div className="camera-reasons">
                       {cam.reasons.map((reason, i) => (
                         <div key={i} className="camera-reason">
-                          <span className="camera-reason-icon">⚠️</span>
+                          <AlertTriangle size={14} className="camera-reason-icon" style={{ color: "var(--warning)", flexShrink: 0 }} />
                           {reason}
                         </div>
                       ))}

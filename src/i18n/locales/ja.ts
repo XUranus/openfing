@@ -192,6 +192,10 @@ const ja: Record<TranslationKey, string> = {
   "timeline.deviceOnline": "デバイスオンライン",
   "timeline.deviceOffline": "デバイスオフライン",
   "timeline.latencySpike": "レイテンシスパイク",
+  "timeline.autoBlock": "自動ブロック",
+  "timeline.dailyLimit": "利用制限",
+  "timeline.autoSpeedTest": "自動速度テスト",
+  "timeline.automationRule": "自動化ルール",
 
   // 速度テスト
   "speedTest.title": "速度テスト",
@@ -230,6 +234,9 @@ const ja: Record<TranslationKey, string> = {
   "security.privacyScan": "プライバシースキャン",
   "security.routerSecurityScore": "ルーター セキュリティスコア",
   "security.grade": "グレード",
+  "security.gateway": "ゲートウェイ",
+  "security.medium": "中",
+  "security.low": "低",
 
   // インサイト
   "insights.title": "ネットワークインサイト",
@@ -416,7 +423,7 @@ const ja: Record<TranslationKey, string> = {
   "settings.dbPath": "データベースパス",
   "settings.apiServer": "APIサーバー",
   "settings.apiEnabled": "APIを有効化",
-  "settings.apiEnabledHint": "外部ツールがHTTP経由でデバイスを照会可能に",
+  "settings.apiEnabledHint": "ローカルツールがHTTP経由（127.0.0.1）でデバイスを照会可能に",
   "settings.apiPort": "ポート",
   "settings.apiKey": "APIキー",
   "settings.apiKeyHint": "空欄で認証なし",
@@ -451,10 +458,13 @@ const ja: Record<TranslationKey, string> = {
   "wifi.fair": "普通",
   "wifi.weak": "弱い",
   "wifi.digitalFence": "周辺ネットワーク",
+  "wifi.channelOverlap": "2.4 GHz チャネル重複",
+  "wifi.apCount": "{{count}} AP",
 
   // オートメーション
   // Bandwidth
   "bandwidth.title": "帯域幅モニター",
+  "bandwidth.estimateHint": "デバイスごとの値は、インターフェースの総スループットをアクティブなデバイスに均等配分した推定値です。",
   "bandwidth.totalDownload": "合計ダウンロード",
   "bandwidth.totalUpload": "合計アップロード",
   "bandwidth.activeDevices": "アクティブデバイス",
@@ -522,12 +532,17 @@ const ja: Record<TranslationKey, string> = {
   "deviceDetail.clickToAddNotes": "クリックしてメモを追加...",
   "deviceDetail.clickToRename": "クリックして名前を変更",
   "deviceDetail.saveName": "名前を保存",
+  "deviceDetail.webTitle": "Web UI タイトル",
+  "deviceDetail.webServer": "HTTP サーバー",
+  "deviceDetail.upnpModel": "UPnP モデル",
+  "deviceDetail.netbiosName": "NetBIOS 名",
+  "deviceDetail.snmpDescr": "SNMP 説明",
 
   // 時間
-  "time.secondsAgo": "{n}秒前",
-  "time.minutesAgo": "{n}分前",
-  "time.hoursAgo": "{n}時間前",
-  "time.daysAgo": "{n}日前",
+  "time.secondsAgo": "{{n}}秒前",
+  "time.minutesAgo": "{{n}}分前",
+  "time.hoursAgo": "{{n}}時間前",
+  "time.daysAgo": "{{n}}日前",
 };
 
 export default ja;

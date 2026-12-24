@@ -89,13 +89,17 @@ export default function Bandwidth() {
     <div className="page">
       <header className="page-header">
         <h2><Activity size={18} /> {t("bandwidth.title")}</h2>
-        <button className="btn-secondary" onClick={loadDevices} disabled={loading}>
+        <button className="btn btn-secondary" onClick={loadDevices} disabled={loading}>
           {loading ? <Loader size={14} className="spin" /> : <RefreshCw size={14} />}
           {loading ? t("common.scanning") : t("common.refresh")}
         </button>
       </header>
 
       {error && <div className="error-banner">{error}</div>}
+
+      <p className="text-secondary" style={{ margin: "-8px 0 16px", fontSize: "0.8rem" }}>
+        {t("bandwidth.estimateHint")}
+      </p>
 
       {/* Total bandwidth */}
       <div className="stats-grid" style={{ marginBottom: 16 }}>

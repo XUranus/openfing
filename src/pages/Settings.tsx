@@ -29,6 +29,13 @@ export default function Settings() {
     setError(null);
     try {
       await invoke("save_settings", { settings });
+      // Reload so clients see the sanitized values persisted by the backend.
+      try {
+        const refreshed = await invoke<AppSettings>("get_settings");
+        setSettings(refreshed);
+      } catch {
+        /* keep current form state */
+      }
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {

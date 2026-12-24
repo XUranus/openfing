@@ -48,8 +48,8 @@ async fn run_traceroute_unix(
     probes: Option<u32>,
 ) -> Result<TracerouteResult> {
     let max_hops = max_hops.unwrap_or(30);
-    let probes = probes.unwrap_or(3);
-    let timeout_ms = 2000u64;
+    let probes = probes.unwrap_or(2);
+    let timeout_ms = 1000u64;
 
     let start = Instant::now();
     let mut hops = Vec::new();
@@ -204,11 +204,22 @@ async fn probe_once(target: IpAddr, ttl: u8, seq: u16, timeout_ms: u64) -> Resul
 
     #[cfg(unix)]
     {
+        struct SockGuard(libc::c_int);
+        impl Drop for SockGuard {
+            fn drop(&mut self) {
+                unsafe {
+                    libc::close(self.0);
+                }
+            }
+        }
+
         // Use SOCK_RAW + IPPROTO_ICMP to receive all ICMP types (including Time Exceeded)
         let sock = unsafe { libc::socket(libc::AF_INET, libc::SOCK_RAW, libc::IPPROTO_ICMP) };
         if sock < 0 {
-            anyhow::bail!("Failed to create raw ICMP socket (need CAP_NET_RAW)");
+            let err = std::io::Error::last_os_error();
+            anyhow::bail!("Failed to create raw ICMP socket (need CAP_NET_RAW): {err}");
         }
+        let _sock_guard = SockGuard(sock);
 
         // Set TTL on outgoing packets
         let ttl_val = ttl as libc::c_int;
@@ -222,16 +233,14 @@ async fn probe_once(target: IpAddr, ttl: u8, seq: u16, timeout_ms: u64) -> Resul
             )
         };
         if ret < 0 {
-            unsafe {
-                libc::close(sock);
-            }
             anyhow::bail!("Failed to set TTL");
         }
 
-        // Set receive timeout
+        // Short per-read timeout so we can keep reading until the overall deadline
+        // and skip unrelated ICMP traffic (e.g. background ping sweeps).
         let tv = libc::timeval {
-            tv_sec: (timeout_ms / 1000) as libc::time_t,
-            tv_usec: ((timeout_ms % 1000) * 1000) as libc::suseconds_t,
+            tv_sec: 0,
+            tv_usec: 100_000,
         };
         unsafe {
             libc::setsockopt(
@@ -249,13 +258,8 @@ async fn probe_once(target: IpAddr, ttl: u8, seq: u16, timeout_ms: u64) -> Resul
             sin_port: 0,
             sin_addr: libc::in_addr {
                 s_addr: match target {
-                    IpAddr::V4(ip) => u32::from_ne_bytes(ip.octets()),
-                    _ => {
-                        unsafe {
-                            libc::close(sock);
-                        }
-                        anyhow::bail!("IPv6 not supported for traceroute");
-                    }
+                    IpAddr::V4(ip) => u32::from(ip),
+                    _ => anyhow::bail!("IPv6 not supported for traceroute"),
                 },
             },
             sin_zero: [0; 8],
@@ -274,54 +278,61 @@ async fn probe_once(target: IpAddr, ttl: u8, seq: u16, timeout_ms: u64) -> Resul
         };
 
         if sent < 0 {
-            unsafe {
-                libc::close(sock);
+            let err = std::io::Error::last_os_error();
+            anyhow::bail!("Failed to send ICMP packet: {err}");
+        }
+
+        let deadline = start + std::time::Duration::from_millis(timeout_ms);
+
+        // Receive responses until the deadline, ignoring unrelated ICMP packets.
+        loop {
+            if Instant::now() >= deadline {
+                anyhow::bail!("Timeout waiting for ICMP reply");
             }
-            anyhow::bail!("Failed to send ICMP packet");
+
+            let mut recv_buf = [0u8; 1500];
+            let mut from_addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+            let mut from_len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+
+            let received = unsafe {
+                libc::recvfrom(
+                    sock,
+                    recv_buf.as_mut_ptr() as *mut libc::c_void,
+                    recv_buf.len(),
+                    0,
+                    &mut from_addr as *mut _ as *mut libc::sockaddr,
+                    &mut from_len,
+                )
+            };
+
+            if received < 0 {
+                let err = std::io::Error::last_os_error();
+                match err.kind() {
+                    std::io::ErrorKind::WouldBlock
+                    | std::io::ErrorKind::TimedOut
+                    | std::io::ErrorKind::Interrupted => continue,
+                    _ => anyhow::bail!("ICMP receive error: {err}"),
+                }
+            }
+
+            let responder = IpAddr::V4(std::net::Ipv4Addr::from(u32::from_be(
+                from_addr.sin_addr.s_addr,
+            )));
+
+            // Raw ICMP sockets on Linux/macOS normally deliver the IPv4 header
+            // before the ICMP message. Skip it when present before validating.
+            let raw = &recv_buf[..received as usize];
+            let icmp_data = strip_ipv4_header(raw);
+
+            if !validate_icmp_response(icmp_data, id, seq, target, responder) {
+                // Not a reply to this probe — keep reading until deadline.
+                continue;
+            }
+
+            let rtt = start.elapsed().as_secs_f64() * 1000.0;
+            debug!("Traceroute TTL={} -> {} ({:.1}ms)", ttl, responder, rtt);
+            return Ok((responder, rtt));
         }
-
-        // Receive response (may be Time Exceeded from router or Echo Reply from target)
-        let mut recv_buf = [0u8; 1500];
-        let mut from_addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-        let mut from_len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-
-        let received = unsafe {
-            libc::recvfrom(
-                sock,
-                recv_buf.as_mut_ptr() as *mut libc::c_void,
-                recv_buf.len(),
-                0,
-                &mut from_addr as *mut _ as *mut libc::sockaddr,
-                &mut from_len,
-            )
-        };
-
-        unsafe {
-            libc::close(sock);
-        }
-
-        if received < 0 {
-            anyhow::bail!("Timeout or receive error");
-        }
-
-        let responder = IpAddr::V4(std::net::Ipv4Addr::from(u32::from_be(
-            from_addr.sin_addr.s_addr,
-        )));
-
-        // Raw ICMP sockets on Linux/macOS normally deliver the IPv4 header
-        // before the ICMP message. Skip it when present before validating.
-        let raw = &recv_buf[..received as usize];
-        let icmp_data = strip_ipv4_header(raw);
-
-        // Validate the received ICMP packet
-        if !validate_icmp_response(icmp_data, id, seq, target, responder) {
-            // Not our packet — treat as timeout
-            anyhow::bail!("Received unrelated ICMP packet");
-        }
-
-        let rtt = start.elapsed().as_secs_f64() * 1000.0;
-        debug!("Traceroute TTL={} -> {} ({:.1}ms)", ttl, responder, rtt);
-        Ok((responder, rtt))
     }
 
     #[cfg(not(unix))]

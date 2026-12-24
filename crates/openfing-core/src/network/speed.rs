@@ -113,7 +113,8 @@ async fn measure_upload(url: &str) -> Result<f64> {
     let data_len = UPLOAD_BUFFER.len();
 
     let start = Instant::now();
-    let _response = CLIENT.post(url).body(UPLOAD_BUFFER.clone()).send().await?;
+    let body = reqwest::Body::from(UPLOAD_BUFFER.as_slice().to_vec());
+    let _response = CLIENT.post(url).body(body).send().await?;
     let elapsed = start.elapsed();
 
     let bits = data_len as f64 * 8.0;
@@ -121,7 +122,7 @@ async fn measure_upload(url: &str) -> Result<f64> {
     Ok(bits / seconds / 1_000_000.0)
 }
 
-/// Measure HTTP latency
+/// Measure HTTP time-to-first-byte latency (connection/TLS setup included).
 async fn measure_latency(url: &str) -> Result<f64> {
     let start = Instant::now();
     let _response = CLIENT.get(url).send().await?;

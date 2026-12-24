@@ -79,7 +79,7 @@ export default function DeviceHistory() {
       )}
 
       {loading ? (
-        <div className="loading"><Loader size={18} className="spin" /><span>Loading...</span></div>
+        <div className="loading"><Loader size={18} className="spin" /><span>{t("common.loading")}</span></div>
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "1rem", marginBottom: "1.5rem" }}>

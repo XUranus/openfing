@@ -56,7 +56,7 @@ export default function TraceroutePage() {
             placeholder={t("traceroute.placeholder")}
             className="dns-domain-input"
           />
-          <button className="btn-primary" onClick={runTrace} disabled={loading || !target.trim()}>
+          <button className="btn btn-primary" onClick={runTrace} disabled={loading || !target.trim()}>
             {loading ? <RefreshCw size={16} className="spin" /> : <Play size={16} />}
             {loading ? t("traceroute.tracing") : t("traceroute.trace")}
           </button>

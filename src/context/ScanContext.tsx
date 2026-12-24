@@ -181,6 +181,8 @@ export function ScanProvider({ children }: { children: ReactNode }) {
         setHasPermission(false);
         setNeedsElevation(true);
         setError("Scan requires elevated permissions. Click 'Grant Permissions' below.");
+      } else if (msg.includes("Scan cancelled") || msg.includes("cancelled")) {
+        setError(null);
       } else {
         setError(`Scan failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -238,6 +240,20 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
+  // Load cached devices from the backend so the first screen is not empty
+  // after an app restart (monitor/DB already know the network).
+  useEffect(() => {
+    invoke<Device[]>("get_devices")
+      .then((cached) => {
+        if (Array.isArray(cached) && cached.length > 0) {
+          setDevices(cached);
+        }
+      })
+      .catch(() => {
+        /* Command unavailable in tests/browser preview */
+      });
+  }, []);
+
   // Request browser notification permission on mount
   useEffect(() => {
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -273,6 +289,15 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     const interval = setInterval(async () => {
       try {
         const events = await invoke<MonitorEvent[]>("get_monitor_events");
+        // Sync cached monitor state even when there were no new events.
+        try {
+          const latest = await invoke<Device[]>("get_devices");
+          if (Array.isArray(latest) && latest.length > 0) {
+            setDevices(latest);
+          }
+        } catch {
+          /* ignore refresh failure */
+        }
         if (events.length === 0) return;
 
         setNotifications((prev) => {

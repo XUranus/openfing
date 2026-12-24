@@ -192,6 +192,10 @@ const ko: Record<TranslationKey, string> = {
   "timeline.deviceOnline": "장치 온라인",
   "timeline.deviceOffline": "장치 오프라인",
   "timeline.latencySpike": "레이턴시 스파이크",
+  "timeline.autoBlock": "자동 차단",
+  "timeline.dailyLimit": "시간 제한",
+  "timeline.autoSpeedTest": "자동 속도 테스트",
+  "timeline.automationRule": "자동화 규칙",
 
   // 속도 테스트
   "speedTest.title": "속도 테스트",
@@ -230,6 +234,9 @@ const ko: Record<TranslationKey, string> = {
   "security.privacyScan": "프라이버시 스캔",
   "security.routerSecurityScore": "라우터 보안 점수",
   "security.grade": "등급",
+  "security.gateway": "게이트웨이",
+  "security.medium": "중간",
+  "security.low": "낮음",
 
   // 인사이트
   "insights.title": "네트워크 인사이트",
@@ -417,7 +424,7 @@ const ko: Record<TranslationKey, string> = {
   "settings.dbPath": "데이터베이스 경로",
   "settings.apiServer": "API 서버",
   "settings.apiEnabled": "API 활성화",
-  "settings.apiEnabledHint": "외부 도구가 HTTP를 통해 장치를 쿼리할 수 있도록 허용",
+  "settings.apiEnabledHint": "로컬 도구가 HTTP(127.0.0.1)를 통해 장치를 조회할 수 있도록 허용",
   "settings.apiPort": "포트",
   "settings.apiKey": "API 키",
   "settings.apiKeyHint": "비워두면 인증 없음",
@@ -452,10 +459,13 @@ const ko: Record<TranslationKey, string> = {
   "wifi.fair": "보통",
   "wifi.weak": "약함",
   "wifi.digitalFence": "주변 네트워크",
+  "wifi.channelOverlap": "2.4 GHz 채널 중첩",
+  "wifi.apCount": "{{count}} AP",
 
   // 자동화
   // Bandwidth
   "bandwidth.title": "대역폭 모니터",
+  "bandwidth.estimateHint": "장치별 값은 인터페이스 총 처리량을 활성 장치에 균등 분배한 추정치입니다.",
   "bandwidth.totalDownload": "총 다운로드",
   "bandwidth.totalUpload": "총 업로드",
   "bandwidth.activeDevices": "활성 장치",
@@ -523,12 +533,17 @@ const ko: Record<TranslationKey, string> = {
   "deviceDetail.clickToAddNotes": "클릭하여 메모를 추가...",
   "deviceDetail.clickToRename": "클릭하여 이름 변경",
   "deviceDetail.saveName": "이름 저장",
+  "deviceDetail.webTitle": "웹 UI 제목",
+  "deviceDetail.webServer": "HTTP 서버",
+  "deviceDetail.upnpModel": "UPnP 모델",
+  "deviceDetail.netbiosName": "NetBIOS 이름",
+  "deviceDetail.snmpDescr": "SNMP 설명",
 
   // 시간
-  "time.secondsAgo": "{n}초 전",
-  "time.minutesAgo": "{n}분 전",
-  "time.hoursAgo": "{n}시간 전",
-  "time.daysAgo": "{n}일 전",
+  "time.secondsAgo": "{{n}}초 전",
+  "time.minutesAgo": "{{n}}분 전",
+  "time.hoursAgo": "{{n}}시간 전",
+  "time.daysAgo": "{{n}}일 전",
 };
 
 export default ko;

@@ -183,13 +183,55 @@ async fn check_dns_leak() -> anyhow::Result<(bool, f64)> {
     Ok((leak, latency))
 }
 
-/// Discover Path MTU using binary search with ICMP packets
+/// Discover Path MTU by sending DF-marked UDP datagrams and binary-searching
+/// for the largest payload accepted by the kernel without fragmentation.
 async fn discover_mtu() -> Option<u32> {
-    // Simplified MTU discovery: try common MTU sizes
-    // A proper implementation would send ICMP packets with DF bit set
-    // and binary search for the largest size that doesn't get "Fragmentation Needed"
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::net::UdpSocket;
+        use std::os::unix::io::AsRawFd;
 
-    // Most common MTUs: 1500 (ethernet), 1492 (PPPoE), 1400 (some VPNs)
-    // We'll return the standard ethernet MTU as a baseline
-    Some(1500)
+        let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+        let val: libc::c_int = libc::IP_PMTUDISC_DO;
+        let ret = unsafe {
+            libc::setsockopt(
+                sock.as_raw_fd(),
+                libc::IPPROTO_IP,
+                libc::IP_MTU_DISCOVER,
+                &val as *const _ as *const libc::c_void,
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            )
+        };
+        if ret != 0 {
+            return None;
+        }
+
+        let dest = std::net::SocketAddr::from(([8, 8, 8, 8], 53));
+        let mut low = 576u32;
+        let mut high = 1500u32;
+        let mut best = None;
+        while low <= high {
+            let mid = low + (high - low) / 2;
+            let payload_len = mid.saturating_sub(28).max(1) as usize;
+            let buf = vec![0u8; payload_len];
+            match sock.send_to(&buf, dest) {
+                Ok(_) => {
+                    best = Some(mid);
+                    low = mid + 1;
+                }
+                Err(e) if e.raw_os_error() == Some(libc::EMSGSIZE) => {
+                    if mid == 0 {
+                        break;
+                    }
+                    high = mid - 1;
+                }
+                Err(_) => return None,
+            }
+        }
+        best
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    {
+        None
+    }
 }

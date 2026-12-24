@@ -243,11 +243,20 @@ pub async fn scan_udp_ports(ip: IpAddr, ports: &[u16]) -> Result<Vec<Port>> {
         }
     }
 
-    info!(
-        "UDP scan complete: {} open|filtered ports on {}",
-        open_ports.len(),
-        ip
-    );
+    let confirmed_open = open_ports
+        .iter()
+        .filter(|p| p.state == PortState::Open)
+        .count();
+    if confirmed_open > 0 {
+        info!(
+            "UDP scan complete: {} open / {} other ports on {}",
+            confirmed_open,
+            open_ports.len().saturating_sub(confirmed_open),
+            ip
+        );
+    } else {
+        debug!("UDP scan complete: no confirmed-open ports on {}", ip);
+    }
     Ok(open_ports)
 }
 

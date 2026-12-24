@@ -217,9 +217,13 @@ impl fmt::Display for Protocol {
 /// Port scan state
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PortState {
+    #[serde(rename = "open")]
     Open,
+    #[serde(rename = "closed")]
     Closed,
+    #[serde(rename = "filtered")]
     Filtered,
+    #[serde(rename = "open_filtered")]
     OpenFiltered,
 }
 
@@ -247,6 +251,7 @@ pub struct Service {
 
 /// Device reachability status
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DeviceStatus {
     Online,
     Offline,
@@ -277,5 +282,29 @@ mod serialize_tests {
         let value = serde_json::to_value(&device).unwrap();
         assert_eq!(value["first_seen"], 1_700_000_000u64);
         assert_eq!(value["last_seen"], 1_700_000_123u64);
+    }
+
+    #[test]
+    fn status_and_port_state_serialize_lowercase() {
+        let mut device = Device::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 11)));
+        device.status = DeviceStatus::Online;
+        device.open_ports = vec![Port {
+            number: 80,
+            protocol: Protocol::TCP,
+            state: PortState::Open,
+            service: Some("http".into()),
+            banner: None,
+        }];
+        let value = serde_json::to_value(&device).unwrap();
+        assert_eq!(value["status"], "online");
+        assert_eq!(value["open_ports"][0]["state"], "open");
+        assert_eq!(
+            serde_json::to_value(DeviceStatus::Offline).unwrap(),
+            "offline"
+        );
+        assert_eq!(
+            serde_json::to_value(PortState::OpenFiltered).unwrap(),
+            "open_filtered"
+        );
     }
 }

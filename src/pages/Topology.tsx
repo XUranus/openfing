@@ -4,6 +4,7 @@ import { Network } from "lucide-react";
 import { useScan } from "../context/ScanContext";
 import type { Device } from "../types";
 import { useTranslation } from "../i18n";
+import { DeviceTypeIcon } from "../components/icons";
 
 const TYPE_COLORS: Record<string, string> = {
   Router: "#f59e0b",
@@ -19,22 +20,6 @@ const TYPE_COLORS: Record<string, string> = {
   Server: "#e11d48",
   NetworkDevice: "#f59e0b",
   Unknown: "#6b7280",
-};
-
-const TYPE_ICONS: Record<string, string> = {
-  Router: "🌐",
-  Desktop: "🖥️",
-  Laptop: "💻",
-  Smartphone: "📱",
-  Tablet: "📋",
-  SmartTV: "📺",
-  Printer: "🖨️",
-  IoT: "📡",
-  Camera: "📷",
-  GameConsole: "🎮",
-  Server: "🖧",
-  NetworkDevice: "🌐",
-  Unknown: "❓",
 };
 
 interface LayoutNode {
@@ -133,7 +118,6 @@ export default function Topology() {
             {/* Device nodes */}
             {nodes.map((nd) => {
               const color = TYPE_COLORS[nd.device.device_type] || TYPE_COLORS.Unknown;
-              const icon = TYPE_ICONS[nd.device.device_type] || TYPE_ICONS.Unknown;
               const isHovered = hovered === nd.device.ip;
               const isOnline = nd.device.status === "online";
               const showGw = nd.device.is_gateway;
@@ -163,15 +147,14 @@ export default function Topology() {
                     opacity={isOnline ? 1 : 0.5}
                   />
 
-                  {/* Icon */}
-                  <text
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={16}
-                    style={{ pointerEvents: "none" }}
+                  {/* Flat icon (theme-aware, no emoji) */}
+                  <g
+                    transform="translate(-10, -10)"
+                    className="topology-node-icon"
+                    style={{ color: isOnline ? "#ffffff" : "var(--text-secondary)" }}
                   >
-                    {icon}
-                  </text>
+                    <DeviceTypeIcon type={nd.device.device_type} size={20} />
+                  </g>
 
                   {/* Label */}
                   <text

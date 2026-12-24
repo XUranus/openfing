@@ -190,6 +190,10 @@ const en = {
   "timeline.deviceOnline": "Device Online",
   "timeline.deviceOffline": "Device Offline",
   "timeline.latencySpike": "Latency Spike",
+  "timeline.autoBlock": "Auto-Blocked",
+  "timeline.dailyLimit": "Time Limit",
+  "timeline.autoSpeedTest": "Auto Speed Test",
+  "timeline.automationRule": "Automation Rule",
 
   // Speed Test
   "speedTest.title": "Speed Test",
@@ -228,6 +232,9 @@ const en = {
   "security.privacyScan": "Privacy Protection Scan",
   "security.routerSecurityScore": "Router Security Score",
   "security.grade": "Grade",
+  "security.gateway": "Gateway",
+  "security.medium": "Medium",
+  "security.low": "Low",
 
   // Insights
   "insights.title": "Network Insights",
@@ -415,7 +422,7 @@ const en = {
   "settings.dbPath": "Database Path",
   "settings.apiServer": "API Server",
   "settings.apiEnabled": "Enable API",
-  "settings.apiEnabledHint": "Allow external tools to query devices via HTTP",
+  "settings.apiEnabledHint": "Allow local tools to query devices via HTTP (127.0.0.1)",
   "settings.apiPort": "Port",
   "settings.apiKey": "API Key",
   "settings.apiKeyHint": "Leave empty for no authentication",
@@ -450,10 +457,13 @@ const en = {
   "wifi.fair": "Fair",
   "wifi.weak": "Weak",
   "wifi.digitalFence": "Nearby Networks",
+  "wifi.channelOverlap": "2.4 GHz Channel Overlap",
+  "wifi.apCount": "{{count}} AP",
 
   // Automation
   // Bandwidth
   "bandwidth.title": "Bandwidth Monitor",
+  "bandwidth.estimateHint": "Per-device values are estimated by distributing interface throughput across active devices.",
   "bandwidth.totalDownload": "Total Download",
   "bandwidth.totalUpload": "Total Upload",
   "bandwidth.activeDevices": "Active Devices",
@@ -521,12 +531,17 @@ const en = {
   "deviceDetail.clickToAddNotes": "Click to add notes...",
   "deviceDetail.clickToRename": "Click to rename",
   "deviceDetail.saveName": "Save name",
+  "deviceDetail.webTitle": "Web UI Title",
+  "deviceDetail.webServer": "HTTP Server",
+  "deviceDetail.upnpModel": "UPnP Model",
+  "deviceDetail.netbiosName": "NetBIOS Name",
+  "deviceDetail.snmpDescr": "SNMP Description",
 
   // Time ago
-  "time.secondsAgo": "{n}s ago",
-  "time.minutesAgo": "{n}m ago",
-  "time.hoursAgo": "{n}h ago",
-  "time.daysAgo": "{n}d ago",
+  "time.secondsAgo": "{{n}}s ago",
+  "time.minutesAgo": "{{n}}m ago",
+  "time.hoursAgo": "{{n}}h ago",
+  "time.daysAgo": "{{n}}d ago",
 } as const;
 
 export type TranslationKey = keyof typeof en;

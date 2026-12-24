@@ -19,17 +19,20 @@ function signalColor(dbm: number): string {
   return "var(--danger)";
 }
 
-function signalLabel(dbm: number): string {
-  if (dbm >= -50) return "Excellent";
-  if (dbm >= -60) return "Good";
-  if (dbm >= -70) return "Fair";
-  return "Weak";
+type SignalLabelKey = "wifi.excellent" | "wifi.good" | "wifi.fair" | "wifi.weak";
+
+function signalLabel(dbm: number, t: (key: SignalLabelKey) => string): string {
+  if (dbm >= -50) return t("wifi.excellent");
+  if (dbm >= -60) return t("wifi.good");
+  if (dbm >= -70) return t("wifi.fair");
+  return t("wifi.weak");
 }
 
 function SignalStrength({ dbm }: { dbm: number }) {
+  const { t } = useTranslation();
   const bars = signalBars(dbm);
   return (
-    <div className="signal-bars" title={`${dbm} dBm — ${signalLabel(dbm)}`}>
+    <div className="signal-bars" title={`${dbm} dBm — ${signalLabel(dbm, t)}`}>
       {[1, 2, 3, 4].map((i) => (
         <div
           key={i}
@@ -49,20 +52,22 @@ const GAUGE_PADDING = 6;
 const GAUGE_STROKE = 5;
 
 function SignalGauge({ dbm, size = 60 }: { dbm: number; size?: number }) {
+  const { t } = useTranslation();
   const pct = Math.min(100, Math.max(0, ((dbm + 100) / 70) * 100));
   const color = signalColor(dbm);
   const r = size / 2 - GAUGE_PADDING;
   const circumference = Math.PI * r; // half circle
   const offset = circumference * (1 - pct / 100);
   const cy = size / 2 + GAUGE_PADDING;
+  const svgHeight = cy + GAUGE_PADDING;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-      <svg width={size} height={cy + GAUGE_PADDING} viewBox={`0 0 ${size} ${cy + GAUGE_PADDING}`}>
+    <div className="signal-gauge" title={`${dbm} dBm — ${signalLabel(dbm, t)}`}>
+      <svg width={size} height={svgHeight} viewBox={`0 0 ${size} ${svgHeight}`}>
         <path
           d={`M ${GAUGE_PADDING} ${cy} A ${r} ${r} 0 0 1 ${size - GAUGE_PADDING} ${cy}`}
           fill="none"
-          stroke="rgba(255,255,255,0.1)"
+          stroke="rgba(128,128,128,0.2)"
           strokeWidth={GAUGE_STROKE}
           strokeLinecap="round"
         />
@@ -75,11 +80,10 @@ function SignalGauge({ dbm, size = 60 }: { dbm: number; size?: number }) {
           strokeDasharray={circumference}
           strokeDashoffset={offset}
         />
-        <text x={size / 2} y={cy - 6} textAnchor="middle" fill={color} fontSize={11} fontWeight="bold">
-          {dbm}
-        </text>
       </svg>
-      <span style={{ fontSize: "0.6rem", opacity: 0.6 }}>{signalLabel(dbm)}</span>
+      {/* Value sits outside the arc so the progress stroke never covers it */}
+      <span className="signal-gauge-value" style={{ color }}>{dbm}</span>
+      {size >= 50 && <span className="signal-gauge-label">{signalLabel(dbm, t)}</span>}
     </div>
   );
 }
@@ -117,6 +121,7 @@ function useVendorMap(networks: WifiNetwork[]): Map<string, string> {
 const OVERLAP_CHANNELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 function ChannelOverlapChart({ networks }: { networks: WifiNetwork[] }) {
+  const { t } = useTranslation();
   const nets24 = networks.filter((n) => n.frequency_mhz >= 2400 && n.frequency_mhz < 2500);
   if (nets24.length === 0) return null;
 
@@ -129,7 +134,7 @@ function ChannelOverlapChart({ networks }: { networks: WifiNetwork[] }) {
 
   return (
     <div style={{ marginTop: 12 }}>
-      <h4 style={{ fontSize: "0.8rem", opacity: 0.7, marginBottom: 8 }}>2.4 GHz Channel Overlap</h4>
+      <h4 style={{ fontSize: "0.8rem", opacity: 0.7, marginBottom: 8 }}>{t("wifi.channelOverlap")}</h4>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 60 }}>
         {OVERLAP_CHANNELS.map((ch) => {
           const count = overlapCounts.get(ch) || 0;
@@ -145,7 +150,7 @@ function ChannelOverlapChart({ networks }: { networks: WifiNetwork[] }) {
                   opacity: 0.8,
                   transition: "height 0.3s",
                 }}
-                title={`${count} AP(s)`}
+                title={t("wifi.apCount", { count })}
               />
               <span style={{ fontSize: "0.55rem", opacity: 0.6 }}>{ch}</span>
             </div>
@@ -208,7 +213,7 @@ export default function WifiAnalysis() {
               {ch.channel}
               {ch.channel === recommended && <CheckCircle size={10} style={{ marginLeft: 2 }} />}
             </span>
-            <span style={{ fontSize: "0.6rem", opacity: 0.5 }}>{ch.ap_count} AP</span>
+            <span style={{ fontSize: "0.6rem", opacity: 0.5 }}>{t("wifi.apCount", { count: ch.ap_count })}</span>
           </div>
         ))}
       </div>
@@ -311,7 +316,7 @@ export default function WifiAnalysis() {
                           <SignalGauge dbm={net.signal_dbm} size={36} />
                           <div>
                             <strong>{net.ssid || t("wifi.hidden")}</strong>
-                            {net.is_connected && <span style={{ marginLeft: 6, fontSize: "0.65rem", color: "var(--success)" }}>✓ Connected</span>}
+                            {net.is_connected && <span style={{ marginLeft: 6, fontSize: "0.65rem", color: "var(--success)" }}>✓ {t("wifi.connected")}</span>}
                           </div>
                         </div>
                       </td>

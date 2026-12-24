@@ -192,6 +192,10 @@ const zhCN: Record<TranslationKey, string> = {
   "timeline.deviceOnline": "设备上线",
   "timeline.deviceOffline": "设备离线",
   "timeline.latencySpike": "延迟飙升",
+  "timeline.autoBlock": "已自动阻止",
+  "timeline.dailyLimit": "使用时限",
+  "timeline.autoSpeedTest": "自动测速",
+  "timeline.automationRule": "自动化规则",
 
   // 速度测试
   "speedTest.title": "速度测试",
@@ -230,6 +234,9 @@ const zhCN: Record<TranslationKey, string> = {
   "security.privacyScan": "隐私保护扫描",
   "security.routerSecurityScore": "路由器安全评分",
   "security.grade": "等级",
+  "security.gateway": "网关",
+  "security.medium": "中危",
+  "security.low": "低危",
 
   // 洞察
   "insights.title": "网络洞察",
@@ -417,7 +424,7 @@ const zhCN: Record<TranslationKey, string> = {
   "settings.dbPath": "数据库路径",
   "settings.apiServer": "API 服务器",
   "settings.apiEnabled": "启用 API",
-  "settings.apiEnabledHint": "允许外部工具通过 HTTP 查询设备",
+  "settings.apiEnabledHint": "允许本机工具通过 HTTP 查询设备（127.0.0.1）",
   "settings.apiPort": "端口",
   "settings.apiKey": "API 密钥",
   "settings.apiKeyHint": "留空表示不需要认证",
@@ -452,10 +459,13 @@ const zhCN: Record<TranslationKey, string> = {
   "wifi.fair": "一般",
   "wifi.weak": "较弱",
   "wifi.digitalFence": "周边网络",
+  "wifi.channelOverlap": "2.4 GHz 信道重叠",
+  "wifi.apCount": "{{count}} 个 AP",
 
   // 自动化
   // Bandwidth
   "bandwidth.title": "带宽监控",
+  "bandwidth.estimateHint": "单设备带宽是将网卡总吞吐量按在线设备平均估算得到。",
   "bandwidth.totalDownload": "总下载",
   "bandwidth.totalUpload": "总上传",
   "bandwidth.activeDevices": "活跃设备",
@@ -523,12 +533,17 @@ const zhCN: Record<TranslationKey, string> = {
   "deviceDetail.clickToAddNotes": "点击添加备注...",
   "deviceDetail.clickToRename": "点击重命名",
   "deviceDetail.saveName": "保存名称",
+  "deviceDetail.webTitle": "网页标题",
+  "deviceDetail.webServer": "HTTP 服务",
+  "deviceDetail.upnpModel": "UPnP 型号",
+  "deviceDetail.netbiosName": "NetBIOS 名称",
+  "deviceDetail.snmpDescr": "SNMP 描述",
 
   // 时间
-  "time.secondsAgo": "{n}秒前",
-  "time.minutesAgo": "{n}分钟前",
-  "time.hoursAgo": "{n}小时前",
-  "time.daysAgo": "{n}天前",
+  "time.secondsAgo": "{{n}}秒前",
+  "time.minutesAgo": "{{n}}分钟前",
+  "time.hoursAgo": "{{n}}小时前",
+  "time.daysAgo": "{{n}}天前",
 };
 
 export default zhCN;
