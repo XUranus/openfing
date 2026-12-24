@@ -391,6 +391,16 @@ const VENDOR_SVGS: Record<string, React.FC<{ size: number }>> = {
       <circle cx="14.75" cy="11" r="1"/>
     </svg>
   ),
+  ugreen: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="24" fill="#007934" />
+      <path
+        transform="translate(12.98 12.35) scale(0.4937)"
+        fill="#FFFFFF"
+        d="M36.21,56.43c8.12,16.43,15.61,13.88,24.28,29.62V39.6c0-15.55-12.96-28.15-28.95-28.15v26.39c.26,5.25,.53,10.23,4.67,18.6Zm24.28,78.24v-24.2c.16-12.01-7.13-26.61-16.7-33.75-3.94-3.35-8-6.82-12.25-14.49v37.98c0,19.49,13.67,36.08,32.41,40.86-2.09-1.4-3.45-3.74-3.45-6.39ZM118.46,37.83V11.44c-15.99,0-28.95,12.6-28.95,28.15v46.45c4.25-7.68,8.31-11.15,12.26-14.5,9.57-7.12,16.86-21.77,16.7-33.72Zm-32.41,103.22c18.74-4.77,32.41-21.37,32.41-40.86,0,0,0-37.98,0-37.98-4.25,7.67-8.31,11.14-12.25,14.49-9.61,7.16-16.85,21.76-16.7,33.75v24.2c0,2.65-1.37,4.99-3.45,6.39Z"
+      />
+    </svg>
+  ),
   ezviz: ({ size }) => (
     <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
       <text x="10" y="12.7" textAnchor="middle" fontSize="5.4" fontWeight="800" letterSpacing="0.1" fill="#12A6E8" fontFamily="sans-serif">EZVIZ</text>
@@ -464,9 +474,19 @@ export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
           fill="currentColor"
           aria-hidden="true"
         >
-          {colorLogo.paths.map((d, i) => (
-            <path key={i} d={d} />
-          ))}
+          {colorLogo.paths.map((entry, i) => {
+            if (typeof entry === "string") {
+              return <path key={i} d={entry} />;
+            }
+            if (entry.darkFill) {
+              const style = {
+                "--brand-fill": entry.fill,
+                "--brand-fill-dark": entry.darkFill,
+              } as React.CSSProperties;
+              return <path key={i} className="brand-path-dual" d={entry.d} style={style} />;
+            }
+            return <path key={i} d={entry.d} fill={entry.fill} />;
+          })}
         </svg>
       </span>
     );

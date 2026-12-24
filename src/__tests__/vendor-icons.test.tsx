@@ -29,12 +29,23 @@ describe('vendor logos', () => {
     expect(imgs[1].getAttribute('src')).toBe('/vendors/dahua-dark.png');
   });
 
-  it('renders Foxconn and Imilab raster marks', () => {
+  it('renders Foxconn vector mark and Imilab raster mark', () => {
     const { container: fox } = render(<VendorLogo vendor="CLOUD NETWORK TECHNOLOGY SINGAPORE PTE. LTD." size={28} />);
-    expect(fox.querySelector('img')?.getAttribute('src')).toBe('/vendors/foxconn.png');
+    expect(fox.querySelector('svg path')).toBeTruthy();
+    expect(fox.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 378 81');
 
     const { container: imilab } = render(<VendorLogo vendor="Shanghai Imilab Technology Co.Ltd" size={28} />);
     expect(imilab.querySelector('img')?.getAttribute('src')).toBe('/vendors/imilab.png');
+  });
+
+  it('renders official TP-Link wordmark logo and UGREEN app icon', () => {
+    const { container: tp } = render(<VendorLogo vendor="TP-Link Systems Inc." size={28} />);
+    expect(tp.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 105 40');
+    expect(tp.querySelectorAll('path').length).toBeGreaterThanOrEqual(9);
+
+    const { container: ug } = render(<VendorLogo vendor="Ugreen Group Limited" size={28} />);
+    expect(ug.querySelector('rect')?.getAttribute('fill')).toBe('#007934');
+    expect(ug.querySelector('svg path')?.getAttribute('fill')).toBe('#FFFFFF');
   });
 
   it('returns null for unknown vendors without a real logo', () => {

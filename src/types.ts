@@ -244,6 +244,8 @@ export interface NetworkHealthReport {
 export interface Insight {
   category: string;
   severity: string;
+  code?: string;
+  params?: Record<string, string>;
   title: string;
   description: string;
   recommendation: string;

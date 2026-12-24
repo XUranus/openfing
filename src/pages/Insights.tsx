@@ -14,9 +14,37 @@ import {
   BarChart3,
 } from "lucide-react";
 import type { Insight } from "../types";
-import { useTranslation } from "../i18n";
+import { useTranslation, type TranslationKey } from "../i18n";
 import PullToRefresh from "../components/PullToRefresh";
 import { isAndroid } from "../utils/platform";
+
+type InsightCopyKeys = {
+  title: TranslationKey;
+  desc: TranslationKey;
+  rec: TranslationKey;
+};
+
+const INSIGHT_COPY_KEYS: Record<string, InsightCopyKeys> = {
+  many_open_ports: { title: "insights.code.manyOpenPorts.title", desc: "insights.code.manyOpenPorts.desc", rec: "insights.code.manyOpenPorts.rec" },
+  unidentified_devices: { title: "insights.code.unidentifiedDevices.title", desc: "insights.code.unidentifiedDevices.desc", rec: "insights.code.unidentifiedDevices.rec" },
+  router_risky_services: { title: "insights.code.routerRiskyServices.title", desc: "insights.code.routerRiskyServices.desc", rec: "insights.code.routerRiskyServices.rec" },
+  devices_without_hostname: { title: "insights.code.devicesWithoutHostname.title", desc: "insights.code.devicesWithoutHostname.desc", rec: "insights.code.devicesWithoutHostname.rec" },
+  high_latency_devices: { title: "insights.code.highLatencyDevices.title", desc: "insights.code.highLatencyDevices.desc", rec: "insights.code.highLatencyDevices.rec" },
+  high_network_load: { title: "insights.code.highNetworkLoad.title", desc: "insights.code.highNetworkLoad.desc", rec: "insights.code.highNetworkLoad.rec" },
+  printers_detected: { title: "insights.code.printersDetected.title", desc: "insights.code.printersDetected.desc", rec: "insights.code.printersDetected.rec" },
+  device_count_fluctuates: { title: "insights.code.deviceCountFluctuates.title", desc: "insights.code.deviceCountFluctuates.desc", rec: "insights.code.deviceCountFluctuates.rec" },
+  unstable_device: { title: "insights.code.unstableDevice.title", desc: "insights.code.unstableDevice.desc", rec: "insights.code.unstableDevice.rec" },
+  speed_degraded: { title: "insights.code.speedDegraded.title", desc: "insights.code.speedDegraded.desc", rec: "insights.code.speedDegraded.rec" },
+  high_jitter: { title: "insights.code.highJitter.title", desc: "insights.code.highJitter.desc", rec: "insights.code.highJitter.rec" },
+  many_unidentified: { title: "insights.code.manyUnidentified.title", desc: "insights.code.manyUnidentified.desc", rec: "insights.code.manyUnidentified.rec" },
+};
+
+const INSIGHT_CATEGORY_KEYS: Record<string, TranslationKey> = {
+  Security: "insights.security",
+  Performance: "insights.performance",
+  Reliability: "insights.reliability",
+  Optimization: "insights.optimization",
+};
 
 function CategoryIcon({ category }: { category: string }) {
   switch (category) {
@@ -88,6 +116,26 @@ export default function Insights() {
     filter === "all"
       ? insights
       : insights.filter((i) => i.category === filter);
+
+  const localizeInsight = (insight: Insight) => {
+    const keys = insight.code ? INSIGHT_COPY_KEYS[insight.code] : undefined;
+    if (!keys) {
+      return {
+        title: insight.title,
+        description: insight.description,
+        recommendation: insight.recommendation,
+      };
+    }
+    const params = insight.params || {};
+    return {
+      title: t(keys.title, params),
+      description: t(keys.desc, params),
+      recommendation: t(keys.rec, params),
+    };
+  };
+
+  const categoryLabel = (category: string): string =>
+    INSIGHT_CATEGORY_KEYS[category] ? t(INSIGHT_CATEGORY_KEYS[category]) : category;
 
   const criticalCount = insights.filter((i) => i.severity === "Critical").length;
   const warningCount = insights.filter((i) => i.severity === "Warning").length;
@@ -177,33 +225,36 @@ export default function Insights() {
       )}
 
       <div className="insights-list">
-        {filtered.map((insight, i) => (
-          <motion.div
-            key={`${insight.category}-${insight.title}`}
-            className={`insight-card insight-${insight.severity.toLowerCase()}`}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.05, duration: 0.25 }}
-          >
-            <div className="insight-header">
-              <div className="insight-icon">
-                <CategoryIcon category={insight.category} />
+        {filtered.map((insight, i) => {
+          const copy = localizeInsight(insight);
+          return (
+            <motion.div
+              key={`${insight.category}-${insight.title}`}
+              className={`insight-card insight-${insight.severity.toLowerCase()}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05, duration: 0.25 }}
+            >
+              <div className="insight-header">
+                <div className="insight-icon">
+                  <CategoryIcon category={insight.category} />
+                </div>
+                <div className="insight-title">
+                  <SeverityIcon severity={insight.severity} />
+                  {copy.title}
+                </div>
+                <div className="insight-badges">
+                  <SeverityBadge severity={insight.severity} />
+                  <span className="badge">{categoryLabel(insight.category)}</span>
+                </div>
               </div>
-              <div className="insight-title">
-                <SeverityIcon severity={insight.severity} />
-                {insight.title}
+              <p className="insight-desc">{copy.description}</p>
+              <div className="insight-rec">
+                <strong>{t("insights.recommendation")}</strong> {copy.recommendation}
               </div>
-              <div className="insight-badges">
-                <SeverityBadge severity={insight.severity} />
-                <span className="badge">{insight.category}</span>
-              </div>
-            </div>
-            <p className="insight-desc">{insight.description}</p>
-            <div className="insight-rec">
-              <strong>{t("insights.recommendation")}</strong> {insight.recommendation}
-            </div>
-          </motion.div>
-        ))}
+            </motion.div>
+          );
+        })}
       </div>
     </div>
     </PullToRefresh>

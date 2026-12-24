@@ -915,7 +915,8 @@ body {
 }
 
 .ip-address .ip-host {
-  font-weight: 800;
+  font-weight: 900;
+  -webkit-text-stroke: 0.25px currentColor;
 }
 
 /* ── Badges & Status ────────────────────────────────────────── */
@@ -1236,6 +1237,14 @@ body {
 
 .vendor-logo-color {
   color: var(--vendor-color, var(--text-secondary));
+}
+
+.vendor-logo-color .brand-path-dual {
+  fill: var(--brand-fill, currentColor);
+}
+
+[data-theme="dark"] .vendor-logo-color .brand-path-dual {
+  fill: var(--brand-fill-dark, var(--brand-fill, currentColor));
 }
 
 [data-theme="dark"] .vendor-logo-color {
@@ -4339,15 +4348,16 @@ select.header-select:focus {
 }
 
 .android-devices-table .device-subtitle {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .android-devices-table .device-subtitle .ip-host {
-  font-weight: 800;
-  color: var(--text-secondary);
+  font-weight: 900;
+  color: var(--text-primary);
+  -webkit-text-stroke: 0.3px currentColor;
 }
 
 @media (min-width: 600px) {
@@ -4357,6 +4367,6 @@ select.header-select:focus {
   }
 
   .android-devices-table .device-subtitle {
-    font-size: 12px;
+    font-size: 13px;
   }
 }

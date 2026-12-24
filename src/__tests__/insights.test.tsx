@@ -94,6 +94,35 @@ describe('Insights', () => {
     });
   });
 
+  it('localizes backend insight copy using code and params', async () => {
+    localStorage.setItem('openfing-locale', 'zh-CN');
+    try {
+      renderWithProviders(<Insights />, {
+        route: '/insights',
+        overrides: {
+          get_network_insights: () => [{
+            category: 'Performance',
+            severity: 'Warning',
+            code: 'high_latency_devices',
+            params: { count: '2' },
+            title: '2 device(s) have high latency',
+            description: 'English description',
+            recommendation: 'English recommendation',
+          }],
+        },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('2 台设备延迟较高')).toBeTruthy();
+        expect(screen.getByText('高延迟设备可能存在网络问题或 WiFi 信号较差。')).toBeTruthy();
+        expect(screen.getByText(/检查 WiFi 信号强度/)).toBeTruthy();
+        expect(screen.getAllByText('性能').length).toBeGreaterThanOrEqual(1);
+      });
+    } finally {
+      localStorage.removeItem('openfing-locale');
+    }
+  });
+
   it('has a refresh button', async () => {
     renderWithProviders(<Insights />, { route: '/insights' });
 
