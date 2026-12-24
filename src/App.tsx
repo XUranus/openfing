@@ -119,30 +119,6 @@ function Sidebar() {
 
   return (
     <nav className="sidebar">
-      <div className="sidebar-header">
-        <svg width={22} height={22} viewBox="0 0 512 512" fill="none" className="logo-icon" style={{ borderRadius: 6 }}>
-          <defs>
-            <linearGradient id="sidebar-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#38bdf8"/>
-              <stop offset="100%" stopColor="#3b82f6"/>
-            </linearGradient>
-            <radialGradient id="sidebar-r1" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fff" stopOpacity="0.9"/>
-              <stop offset="100%" stopColor="#fff" stopOpacity="0"/>
-            </radialGradient>
-            <radialGradient id="sidebar-r2" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fff" stopOpacity="0"/>
-              <stop offset="40%" stopColor="#fff" stopOpacity="0.5"/>
-              <stop offset="100%" stopColor="#fff" stopOpacity="0"/>
-            </radialGradient>
-          </defs>
-          <rect width="512" height="512" rx="108" fill="url(#sidebar-bg)"/>
-          <circle cx="256" cy="256" r="150" fill="url(#sidebar-r2)"/>
-          <circle cx="256" cy="256" r="80" fill="url(#sidebar-r1)"/>
-          <circle cx="256" cy="256" r="24" fill="#fff"/>
-        </svg>
-        <h1>OpenFing</h1>
-      </div>
       <ul className="nav-links">
         {navItems.map((item) => {
           const active = isActivePath(item.to);

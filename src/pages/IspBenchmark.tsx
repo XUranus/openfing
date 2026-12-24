@@ -62,10 +62,6 @@ export default function IspBenchmark() {
         </h2>
       </div>
 
-      <p className="text-secondary" style={{ marginBottom: 16 }}>
-        {t("isp.description")}
-      </p>
-
       <div className="speed-hero">
         <button
           className={`btn btn-speed ${testing ? "testing" : ""}`}

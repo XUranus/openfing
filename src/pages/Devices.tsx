@@ -7,7 +7,32 @@ import type { Device } from "../types";
 import StatusPulse from "../components/StatusPulse";
 import GlassTable from "../components/GlassTable";
 import type { Column } from "../components/GlassTable";
-import { useTranslation } from "../i18n";
+import { useTranslation, type TranslationKey } from "../i18n";
+
+const DEVICE_TYPE_KEYS: Record<string, TranslationKey> = {
+  router: "deviceType.router",
+  desktop: "deviceType.desktop",
+  laptop: "deviceType.laptop",
+  smartphone: "deviceType.smartphone",
+  tablet: "deviceType.tablet",
+  smarttv: "deviceType.smartTV",
+  smart_tv: "deviceType.smartTV",
+  "smart tv": "deviceType.smartTV",
+  printer: "deviceType.printer",
+  iot: "deviceType.iot",
+  camera: "deviceType.camera",
+  gameconsole: "deviceType.gameConsole",
+  game_console: "deviceType.gameConsole",
+  "game console": "deviceType.gameConsole",
+  server: "deviceType.server",
+  networkdevice: "deviceType.networkDevice",
+  network_device: "deviceType.networkDevice",
+  "network device": "deviceType.networkDevice",
+  wearable: "deviceType.wearable",
+  speaker: "deviceType.speaker",
+  nas: "deviceType.nas",
+  unknown: "deviceType.unknown",
+};
 
 function csvEscape(value: string): string {
   if (value.includes(",") || value.includes('"') || value.includes("\n")) {
@@ -48,6 +73,11 @@ export default function Devices() {
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
 
+  const typeLabel = (type: string): string => {
+    const key = DEVICE_TYPE_KEYS[type.toLowerCase()];
+    return key ? t(key) : type;
+  };
+
   // Derive unique device types from current device list
   const deviceTypes = useMemo(() => {
     const types = new Set(devices.map(d => d.device_type));
@@ -70,8 +100,14 @@ export default function Devices() {
 
   const columns: Column<Device>[] = [
     {
-      key: "icon", header: "", width: 32, priority: 1,
-      render: (d) => <div className="device-icon-sm"><DeviceTypeIcon type={d.device_type} size={14} /></div>,
+      key: "icon", header: "", width: 58, priority: 1,
+      render: (d) => (
+        <div className="device-type-cell" title={typeLabel(d.device_type)}>
+          <span className="device-icon-sm">
+            <DeviceTypeIcon type={d.device_type} size={20} />
+          </span>
+        </div>
+      ),
     },
     {
       key: "name", header: t("table.hostname"), priority: 1,
@@ -86,20 +122,28 @@ export default function Devices() {
     { key: "ip", header: t("table.ipAddress"), width: 130, priority: 1, render: (d) => <span className="mono">{d.ip}</span> },
     { key: "mac", header: t("table.macAddress"), width: 150, priority: 3, render: (d) => <span className="mono">{d.mac || "—"}</span> },
     {
-      key: "vendor", header: t("table.vendor"), priority: 2,
+      key: "vendor", header: t("table.vendor"), width: 156, priority: 2,
       render: (d) => (
         <div className="vendor-cell">
-          {d.vendor && <VendorLogo vendor={d.vendor} size={14} />}
-          <span>{d.vendor || "—"}</span>
+          {d.vendor && (
+            <span className="logo-tile vendor-tile">
+              <VendorLogo vendor={d.vendor} size={20} />
+            </span>
+          )}
+          <span className="vendor-name">{d.vendor || "—"}</span>
         </div>
       ),
     },
     {
-      key: "os", header: "OS", width: 72, priority: 3,
+      key: "os", header: "OS", width: 126, priority: 3,
       render: (d) => (
         <div className="os-cell">
-          {d.os_guess && <OsIcon os={d.os_guess} size={13} />}
-          <span>{d.os_guess || "—"}</span>
+          {d.os_guess && (
+            <span className="logo-tile os-tile">
+              <OsIcon os={d.os_guess} size={20} />
+            </span>
+          )}
+          <span className="os-name">{d.os_guess || "—"}</span>
         </div>
       ),
     },
@@ -131,12 +175,13 @@ export default function Devices() {
           </div>
           {deviceTypes.length > 1 && (
             <select
+              className="header-select"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              style={{ minWidth: 120 }}
+              aria-label={t("table.type")}
             >
               <option value="all">{t("common.all")}</option>
-              {deviceTypes.map(dt => <option key={dt} value={dt}>{dt}</option>)}
+              {deviceTypes.map(dt => <option key={dt} value={dt}>{typeLabel(dt)}</option>)}
             </select>
           )}
           <button className="btn btn-primary" onClick={startScan} disabled={scanning}>

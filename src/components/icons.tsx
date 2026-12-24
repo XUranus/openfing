@@ -6,6 +6,17 @@ import {
   Watch, Speaker, HardDrive,
 } from "lucide-react";
 import type { InterfaceType } from "../types";
+import {
+  siApple, siSamsung, siXiaomi, siHuawei, siVivo, siRaspberrypi, siGoogle,
+  siSony, siLg, siTplink, siCisco, siNetgear, siUbiquiti, siAsus, siLenovo,
+  siDell, siHp, siIntel, siOneplus, siOppo, siHonor, siMotorola, siNokia,
+  siMikrotik, siSynology, siQnap, siEspressif, siArduino, siSonos, siRoku,
+  siEpson, siPlaystation, siBroadcom, siQualcomm, siMediatek, siNvidia,
+  siAmd, siAcer, siMsi, siRazer, siSteam, siValve, siTesla, siBosch,
+  siSiemens, siRing, siWyze, siDji,
+  siLinux, siUbuntu, siDebian, siArchlinux, siFedora, siAndroid, siIos,
+  type SimpleIcon,
+} from "simple-icons";
 
 /* ───────────────────────── Device Type Icon ───────────────────────── */
 
@@ -74,33 +85,110 @@ function normalizeVendor(vendor: string): string {
   if (v.includes("samsung")) return "samsung";
   if (v.includes("xiaomi") || v.includes("redmi") || v.includes("poco")) return "xiaomi";
   if (v.includes("huawei")) return "huawei";
+  if (v.includes("vivo")) return "vivo";
   if (v.includes("google")) return "google";
   if (v.includes("microsoft")) return "microsoft";
   if (v.includes("sony")) return "sony";
-  if (v.includes("lg ")) return "lg";
-  if (v.includes("tp-link")) return "tplink";
-  if (v.includes("d-link")) return "dlink";
+  if (v === "lg" || v.startsWith("lg ") || v.includes("lg electronics")) return "lg";
+  if (v.includes("tp-link") || v.includes("tplink")) return "tplink";
+  if (v.includes("d-link") || v.includes("dlink")) return "dlink";
   if (v.includes("cisco")) return "cisco";
   if (v.includes("netgear")) return "netgear";
   if (v.includes("ubiquiti")) return "ubiquiti";
   if (v.includes("asus")) return "asus";
   if (v.includes("lenovo")) return "lenovo";
   if (v.includes("dell")) return "dell";
-  if (v.includes("hewlett") || v.includes("hp ")) return "hp";
+  if (v === "hp" || v.startsWith("hp ") || v.includes("hewlett")) return "hp";
   if (v.includes("intel")) return "intel";
   if (v.includes("oneplus")) return "oneplus";
   if (v.includes("oppo")) return "oppo";
-  if (v.includes("vivo")) return "vivo";
   if (v.includes("realme")) return "realme";
   if (v.includes("nothing")) return "nothing";
   if (v.includes("honor")) return "honor";
   if (v.includes("motorola")) return "motorola";
   if (v.includes("nokia")) return "nokia";
   if (v.includes("raspberry")) return "raspberry";
+  if (v.includes("mikrotik")) return "mikrotik";
+  if (v.includes("synology")) return "synology";
+  if (v.includes("qnap")) return "qnap";
+  if (v.includes("espressif")) return "espressif";
+  if (v.includes("arduino")) return "arduino";
+  if (v.includes("sonos")) return "sonos";
+  if (v.includes("roku")) return "roku";
+  if (v.includes("epson")) return "epson";
+  if (v.includes("playstation")) return "playstation";
+  if (v.includes("broadcom")) return "broadcom";
+  if (v.includes("qualcomm")) return "qualcomm";
+  if (v.includes("mediatek") || v.includes("media tek")) return "mediatek";
+  if (v.includes("nvidia")) return "nvidia";
+  if (/amd/.test(v) || v.includes("advanced micro devices")) return "amd";
+  if (v.includes("acer")) return "acer";
+  if (v.includes("msi") || v.includes("micro-star")) return "msi";
+  if (v.includes("razer")) return "razer";
+  if (v.includes("valve")) return "valve";
+  if (v.includes("steam")) return "steam";
+  if (v.includes("tesla")) return "tesla";
+  if (v.includes("bosch")) return "bosch";
+  if (v.includes("siemens")) return "siemens";
+  if (/ring/.test(v)) return "ring";
+  if (v.includes("wyze")) return "wyze";
+  if (v.includes("dji")) return "dji";
   if (v.includes("amazon")) return "amazon";
   if (v.includes("nintendo")) return "nintendo";
   return "";
 }
+
+/** Official brand marks from Simple Icons (https://simpleicons.org) */
+const SIMPLE_VENDOR_ICONS: Record<string, SimpleIcon> = {
+  apple: siApple,
+  samsung: siSamsung,
+  xiaomi: siXiaomi,
+  huawei: siHuawei,
+  vivo: siVivo,
+  google: siGoogle,
+  sony: siSony,
+  lg: siLg,
+  tplink: siTplink,
+  cisco: siCisco,
+  netgear: siNetgear,
+  ubiquiti: siUbiquiti,
+  asus: siAsus,
+  lenovo: siLenovo,
+  dell: siDell,
+  hp: siHp,
+  intel: siIntel,
+  oneplus: siOneplus,
+  oppo: siOppo,
+  honor: siHonor,
+  motorola: siMotorola,
+  nokia: siNokia,
+  raspberry: siRaspberrypi,
+  mikrotik: siMikrotik,
+  synology: siSynology,
+  qnap: siQnap,
+  espressif: siEspressif,
+  arduino: siArduino,
+  sonos: siSonos,
+  roku: siRoku,
+  epson: siEpson,
+  playstation: siPlaystation,
+  broadcom: siBroadcom,
+  qualcomm: siQualcomm,
+  mediatek: siMediatek,
+  nvidia: siNvidia,
+  amd: siAmd,
+  acer: siAcer,
+  msi: siMsi,
+  razer: siRazer,
+  steam: siSteam,
+  valve: siValve,
+  tesla: siTesla,
+  bosch: siBosch,
+  siemens: siSiemens,
+  ring: siRing,
+  wyze: siWyze,
+  dji: siDji,
+};
 
 /** Simple monochrome SVG brand marks — 20×20, currentColor */
 const VENDOR_SVGS: Record<string, React.FC<{ size: number }>> = {
@@ -294,9 +382,46 @@ function VendorFallback({ vendor, size }: { vendor: string; size: number }) {
   );
 }
 
+function brandColor(icon: SimpleIcon): { color?: string; mono: boolean } {
+  const hex = icon.hex.replace("#", "");
+  if (hex.length !== 6) return { mono: true };
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  // Near-black / near-white brand colors are rendered with the theme text
+  // color so they stay readable in both light and dark themes.
+  if (!Number.isFinite(luminance) || luminance < 45 || luminance > 232) {
+    return { mono: true };
+  }
+  return { color: `#${hex}`, mono: false };
+}
+
 export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
   if (!vendor) return null;
   const key = normalizeVendor(vendor);
+  const brand = key ? SIMPLE_VENDOR_ICONS[key] : undefined;
+  if (brand) {
+    const { color, mono } = brandColor(brand);
+    return (
+      <span
+        className={`vendor-logo ${mono ? "vendor-logo-mono" : ""} ${className || ""}`}
+        title={vendor}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: size,
+          height: size,
+          ...(color ? { color } : {}),
+        }}
+      >
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d={brand.path} />
+        </svg>
+      </span>
+    );
+  }
   const Svg = key ? VENDOR_SVGS[key] : null;
   return (
     <span className={`vendor-logo ${className || ""}`} title={vendor} style={{ display: "inline-flex", alignItems: "center" }}>
@@ -319,7 +444,11 @@ function normalizeOs(os: string): string {
   if (o.includes("mac") || o.includes("darwin") || o.includes("osx")) return "macos";
   if (o.includes("android")) return "android";
   if (o.includes("ios") || o.includes("iphone") || o.includes("ipad")) return "ios";
-  if (o.includes("linux") || o.includes("ubuntu") || o.includes("debian")) return "linux";
+  if (o.includes("ubuntu")) return "ubuntu";
+  if (o.includes("debian")) return "debian";
+  if (o.includes("arch")) return "archlinux";
+  if (o.includes("fedora")) return "fedora";
+  if (o.includes("linux")) return "linux";
   return "";
 }
 
@@ -361,9 +490,42 @@ const OS_SVGS: Record<string, React.FC<{ size: number }>> = {
   ),
 };
 
+/** Official monochrome OS marks from Simple Icons. */
+const OS_SIMPLE_ICONS: Record<string, SimpleIcon> = {
+  linux: siLinux,
+  ubuntu: siUbuntu,
+  debian: siDebian,
+  archlinux: siArchlinux,
+  fedora: siFedora,
+  macos: siApple,
+  android: siAndroid,
+  ios: siIos,
+};
+
 export function OsIcon({ os, size = 16, className }: OsIconProps) {
   if (!os) return null;
   const key = normalizeOs(os);
+  const brand = key ? OS_SIMPLE_ICONS[key] : undefined;
+  if (brand) {
+    return (
+      <span
+        className={`os-icon ${className || ""}`}
+        title={brand.title}
+        style={{ display: "inline-flex", alignItems: "center" }}
+      >
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d={brand.path} />
+        </svg>
+      </span>
+    );
+  }
+  // Windows has no Simple Icons mark; use the local fallback below.
   const Svg = key ? OS_SVGS[key] : null;
   if (!Svg) return null;
   return (

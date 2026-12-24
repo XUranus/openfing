@@ -190,11 +190,37 @@ body {
 }
 
 /* Traffic lights — macOS style */
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-brand-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.titlebar-brand span {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
 .titlebar-traffic {
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 0 4px;
+  margin-left: 4px;
   flex-shrink: 0;
   -webkit-app-region: no-drag;
 }
@@ -314,7 +340,7 @@ body {
   width: var(--sidebar-width);
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
-  padding: 16px 10px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -1016,67 +1042,100 @@ body {
   width: 100%;
 }
 
-.devices-table .device-row {
-  cursor: pointer;
-  transition: background 0.12s;
+.devices-table th {
+  padding-top: 11px;
+  padding-bottom: 11px;
 }
 
-.devices-table .device-row:hover {
-  background: var(--bg-elevated);
+.devices-table tbody td {
+  padding-top: 11px;
+  padding-bottom: 11px;
+  vertical-align: middle;
 }
 
 .devices-table .col-icon {
-  width: 20px;
+  width: 58px;
   text-align: center;
   padding-right: 0;
 }
 
+.device-type-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .device-icon-sm {
-  width: 20px;
-  height: 20px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--accent-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   color: var(--accent);
+  flex-shrink: 0;
 }
 
 .devices-table .col-name {
-  min-width: 120px;
+  min-width: 140px;
 }
 
 .device-name-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .devices-table .col-ip {
-  width: 140px;
+  width: 136px;
 }
 
 .devices-table .col-mac {
-  width: 155px;
+  width: 160px;
 }
 
 .devices-table .col-vendor {
-  min-width: 100px;
+  width: 156px;
 }
 
 .vendor-cell {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.vendor-name,
+.os-name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.logo-tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.logo-tile .vendor-logo {
+  opacity: 1;
 }
 
 .devices-table .col-type {
@@ -1084,19 +1143,20 @@ body {
 }
 
 .devices-table .col-os {
-  width: 72px;
+  width: 126px;
 }
 
 .os-cell {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
   color: var(--text-secondary);
 }
 
 .devices-table .col-status {
-  width: 76px;
+  width: 70px;
   text-align: center;
 }
 
@@ -1139,15 +1199,38 @@ body {
 .vendor-logo {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   color: var(--text-secondary);
-  opacity: 0.85;
+  opacity: 1;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.vendor-logo svg {
+  display: block;
+}
+
+.vendor-logo-mono {
+  color: var(--text-primary);
+  opacity: 0.9;
+}
+
+[data-theme="dark"] .vendor-logo:not(.vendor-logo-mono) {
+  filter: brightness(1.3) saturate(1.08);
 }
 
 .os-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--text-secondary);
-  opacity: 0.8;
+  justify-content: center;
+  color: var(--text-primary);
+  opacity: 0.86;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.os-icon svg {
+  display: block;
 }
 
 .device-info {
@@ -1652,6 +1735,41 @@ select option {
 }
 
 .iface-select:focus {
+  outline: none;
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+/* Header filter select (Devices page and other page headers) */
+.header-actions .header-select,
+.header-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 34px;
+  min-width: 136px;
+  padding: 0 32px 0 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+.header-actions .header-select:hover,
+.header-select:hover {
+  border-color: var(--border-hover);
+  background-color: var(--bg-elevated);
+}
+
+.header-actions .header-select:focus,
+.header-select:focus {
   outline: none;
   border-color: var(--border-active);
   box-shadow: 0 0 0 3px var(--accent-subtle);
@@ -3135,6 +3253,11 @@ select option {
   .header-actions input {
     font-size: 13px;
     padding: 6px 10px;
+  }
+
+  .header-actions .header-select {
+    height: 36px;
+    padding-right: 32px;
   }
 
   /* ── Stats Grid: 2 columns ────────────────────────────────── */
