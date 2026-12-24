@@ -2,13 +2,16 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { useScan } from "../context/ScanContext";
-import { Wifi, Monitor, Shield, Activity, AlertCircle, ShieldAlert, Bell, X } from "lucide-react";
+import { Wifi, Monitor, Shield, Activity, AlertCircle, Bell, X } from "lucide-react";
 import KpiCard from "../components/KpiCard";
 import GlassTable from "../components/GlassTable";
-import type { Column } from "../components/GlassTable";
-import type { Device } from "../types";
-import { DeviceTypeIcon, InterfaceTypeIcon } from "../components/icons";
+import { InterfaceTypeIcon } from "../components/icons";
 import { useTranslation } from "../i18n";
+import AdaptiveSelect from "../components/AdaptiveSelect";
+import PullToRefresh from "../components/PullToRefresh";
+import { useDeviceColumns } from "../components/deviceColumns";
+import ElevationBanner from "../components/ElevationBanner";
+import { isAndroid } from "../utils/platform";
 export default function Dashboard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -20,22 +23,17 @@ export default function Dashboard() {
     scanMessage,
     error,
     lastScanTime,
-    needsElevation,
     notifications,
-    requestElevation,
     loadInterfaces,
     setSelectedInterface,
     startScan,
-    checkPermissions,
     clearError,
     dismissNotification,
-    dismissElevation,
   } = useScan();
 
   useEffect(() => {
-    checkPermissions();
     loadInterfaces();
-  }, [checkPermissions, loadInterfaces]);
+  }, [loadInterfaces]);
 
   // Auto-dismiss notifications after 5 seconds
   const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -61,47 +59,31 @@ export default function Dashboard() {
   const onlineDevices = devices.filter((d) => d.status === "online").length;
   const unknownDevices = devices.filter((d) => !d.vendor).length;
 
-  const deviceColumns: Column<Device>[] = [
-    { key: "ip", header: t("table.ipAddress"), priority: 1, width: 160, render: (d) => <span className="mono">{d.ip}</span> },
-    { key: "hostname", header: t("table.hostname"), priority: 1, render: (d) => d.device_model || d.hostname || "—" },
-    { key: "vendor", header: t("table.vendor"), priority: 2, render: (d) => d.vendor || "—" },
-    {
-      key: "type", header: t("table.type"), priority: 2,
-      render: (d) => (
-        <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          <DeviceTypeIcon type={d.device_type} size={14} />
-          <span className="badge">{d.device_type}</span>
-        </span>
-      ),
-    },
-    { key: "ports", header: t("table.ports"), priority: 3, width: 70, render: (d) => d.open_ports.length > 0 ? d.open_ports.length : "—" },
-    { key: "status", header: t("table.status"), priority: 1, width: 80, render: (d) => <span className={`status ${d.status}`}>{d.status}</span> },
-  ];
+  const deviceColumns = useDeviceColumns(isAndroid, selectedInterface?.netmask);
 
   return (
+    <PullToRefresh onRefresh={() => (scanning ? Promise.resolve() : startScan())}>
     <div className="dashboard">
       <header className="page-header">
         <h2>{t("dashboard.title")}</h2>
-        <div className="header-actions">
+        <div className={`header-actions ${isAndroid ? "dashboard-actions-mobile" : ""}`}>
           {interfaces.length > 0 && (
             <div className="iface-select-wrapper">
               {selectedInterface && (
                 <InterfaceTypeIcon ifaceType={selectedInterface.iface_type} size={16} />
               )}
-              <select
+              <AdaptiveSelect
                 className="iface-select"
                 value={selectedInterface?.ip ?? ""}
-                onChange={(e) => {
-                  const iface = interfaces.find((i) => i.ip === e.target.value);
+                onChange={(val) => {
+                  const iface = interfaces.find((i) => i.ip === val);
                   setSelectedInterface(iface ?? null);
                 }}
-              >
-                {interfaces.map((iface) => (
-                  <option key={iface.ip} value={iface.ip}>
-                    {iface.name} ({iface.ip})
-                  </option>
-                ))}
-              </select>
+                options={interfaces.map((iface) => ({
+                  value: iface.ip,
+                  label: `${iface.name} (${iface.ip})`,
+                }))}
+              />
             </div>
           )}
           {scanning && (
@@ -129,19 +111,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {needsElevation && (
-        <div className="permission-banner">
-          <ShieldAlert size={18} />
-          <div className="permission-info">
-            <strong>{t("dashboard.elevationRequired")}</strong>
-            <p>{t("dashboard.elevationHint")}</p>
-          </div>
-          <button className="permission-btn" onClick={requestElevation}>
-            {t("dashboard.grantPermission")}
-          </button>
-          <button className="error-dismiss" onClick={dismissElevation}>×</button>
-        </div>
-      )}
+      <ElevationBanner />
 
       {error && (
         <div className="error-banner">
@@ -208,14 +178,17 @@ export default function Dashboard() {
           </p>
         ) : (
           <GlassTable
+            className={`devices-table ${isAndroid ? "android-devices-table" : ""}`}
             columns={deviceColumns}
             data={devices.slice(0, 10)}
             rowKey={(d) => d.ip}
             emptyText={t("dashboard.noDevices")}
             onRowClick={(d) => navigate(`/devices/${d.ip}`)}
+            rowClassName={(d) => (d.status === "online" ? undefined : "device-row-offline")}
           />
         )}
       </div>
     </div>
+    </PullToRefresh>
   );
 }

@@ -14,9 +14,11 @@ import {
   siEpson, siPlaystation, siBroadcom, siQualcomm, siMediatek, siNvidia,
   siAmd, siAcer, siMsi, siRazer, siSteam, siValve, siTesla, siBosch,
   siSiemens, siRing, siWyze, siDji,
+  siPanasonic, siMeizu, siShelly, siPhilipshue, siImou,
   siLinux, siUbuntu, siDebian, siArchlinux, siFedora, siAndroid, siIos,
   type SimpleIcon,
 } from "simple-icons";
+import { COLOR_VENDOR_LOGOS, IMAGE_VENDOR_LOGOS } from "./vendorBrandData";
 
 /* ───────────────────────── Device Type Icon ───────────────────────── */
 
@@ -91,6 +93,7 @@ function normalizeVendor(vendor: string): string {
   if (v.includes("sony")) return "sony";
   if (v === "lg" || v.startsWith("lg ") || v.includes("lg electronics")) return "lg";
   if (v.includes("tp-link") || v.includes("tplink")) return "tplink";
+  if (v.includes("zte")) return "zte";
   if (v.includes("d-link") || v.includes("dlink")) return "dlink";
   if (v.includes("cisco")) return "cisco";
   if (v.includes("netgear")) return "netgear";
@@ -116,6 +119,20 @@ function normalizeVendor(vendor: string): string {
   if (v.includes("sonos")) return "sonos";
   if (v.includes("roku")) return "roku";
   if (v.includes("epson")) return "epson";
+  if (v.includes("dahua")) return "dahua";
+  if (v.includes("hikvision")) return "hikvision";
+  if (v.includes("reolink")) return "reolink";
+  if (v.includes("tenda")) return "tenda";
+  if (v.includes("ugreen")) return "ugreen";
+  if (v.includes("imilab") || v.includes("chuangmi") || v.includes("创米")) return "imilab";
+  if (v.includes("foxconn") || v.includes("cloud network technology")) return "foxconn";
+  if (v.includes("imou")) return "imou";
+  if (v.includes("ezviz")) return "ezviz";
+  if (v.includes("china dragon")) return "chinadragon";
+  if (v.includes("panasonic")) return "panasonic";
+  if (v.includes("meizu")) return "meizu";
+  if (v.includes("shelly")) return "shelly";
+  if (v.includes("philips") || v.includes("hue bridge")) return "philips";
   if (v.includes("playstation")) return "playstation";
   if (v.includes("broadcom")) return "broadcom";
   if (v.includes("qualcomm")) return "qualcomm";
@@ -188,6 +205,11 @@ const SIMPLE_VENDOR_ICONS: Record<string, SimpleIcon> = {
   ring: siRing,
   wyze: siWyze,
   dji: siDji,
+  panasonic: siPanasonic,
+  meizu: siMeizu,
+  shelly: siShelly,
+  philips: siPhilipshue,
+  imou: siImou,
 };
 
 /** Simple monochrome SVG brand marks — 20×20, currentColor */
@@ -369,18 +391,18 @@ const VENDOR_SVGS: Record<string, React.FC<{ size: number }>> = {
       <circle cx="14.75" cy="11" r="1"/>
     </svg>
   ),
-};
-
-/** Fallback: first letter in a colored circle */
-function VendorFallback({ vendor, size }: { vendor: string; size: number }) {
-  const letter = vendor.charAt(0).toUpperCase() || "?";
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor">
-      <circle cx="10" cy="10" r="9" fill="currentColor" opacity="0.15"/>
-      <text x="10" y="14" textAnchor="middle" fontSize="11" fontWeight="600" fill="currentColor">{letter}</text>
+  ezviz: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
+      <text x="10" y="12.7" textAnchor="middle" fontSize="5.4" fontWeight="800" letterSpacing="0.1" fill="#12A6E8" fontFamily="sans-serif">EZVIZ</text>
     </svg>
-  );
-}
+  ),
+  chinadragon: ({ size }) => (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="1" y="1" width="18" height="18" rx="4.5" fill="#B4232A"/>
+      <text x="10" y="12.9" textAnchor="middle" fontSize="5.7" fontWeight="800" letterSpacing="0.15" fill="#fff" fontFamily="sans-serif">CDT</text>
+    </svg>
+  ),
+};
 
 function brandColor(icon: SimpleIcon): { color?: string; mono: boolean } {
   const hex = icon.hex.replace("#", "");
@@ -397,9 +419,58 @@ function brandColor(icon: SimpleIcon): { color?: string; mono: boolean } {
   return { color: `#${hex}`, mono: false };
 }
 
+export function hasVendorLogo(vendor?: string | null): boolean {
+  if (!vendor) return false;
+  const key = normalizeVendor(vendor);
+  if (!key) return false;
+  return Boolean(
+    IMAGE_VENDOR_LOGOS[key] || COLOR_VENDOR_LOGOS[key] || SIMPLE_VENDOR_ICONS[key] || VENDOR_SVGS[key]
+  );
+}
+
 export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
   if (!vendor) return null;
   const key = normalizeVendor(vendor);
+  const imageLogo = key ? IMAGE_VENDOR_LOGOS[key] : undefined;
+  if (imageLogo) {
+    return (
+      <span
+        className={`vendor-logo vendor-logo-image ${className || ""}`}
+        title={vendor}
+        style={{ width: size, height: size }}
+      >
+        <img src={imageLogo.light} alt="" className={imageLogo.dark ? "vendor-logo-img-light" : undefined} />
+        {imageLogo.dark && <img src={imageLogo.dark} alt="" className="vendor-logo-img-dark" />}
+      </span>
+    );
+  }
+  const colorLogo = key ? COLOR_VENDOR_LOGOS[key] : undefined;
+  if (colorLogo) {
+    const style = {
+      "--vendor-color": colorLogo.color,
+      "--vendor-color-dark": colorLogo.darkColor ?? colorLogo.color,
+    } as React.CSSProperties;
+    return (
+      <span
+        className={`vendor-logo vendor-logo-color ${className || ""}`}
+        title={vendor}
+        style={style}
+      >
+        <svg
+          width={size}
+          height={size}
+          viewBox={colorLogo.viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          {colorLogo.paths.map((d, i) => (
+            <path key={i} d={d} />
+          ))}
+        </svg>
+      </span>
+    );
+  }
   const brand = key ? SIMPLE_VENDOR_ICONS[key] : undefined;
   if (brand) {
     const { color, mono } = brandColor(brand);
@@ -407,14 +478,7 @@ export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
       <span
         className={`vendor-logo ${mono ? "vendor-logo-mono" : ""} ${className || ""}`}
         title={vendor}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: size,
-          height: size,
-          ...(color ? { color } : {}),
-        }}
+        style={color ? { color } : undefined}
       >
         <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d={brand.path} />
@@ -423,9 +487,10 @@ export function VendorLogo({ vendor, size = 18, className }: VendorLogoProps) {
     );
   }
   const Svg = key ? VENDOR_SVGS[key] : null;
+  if (!Svg) return null;
   return (
-    <span className={`vendor-logo ${className || ""}`} title={vendor} style={{ display: "inline-flex", alignItems: "center" }}>
-      {Svg ? <Svg size={size} /> : <VendorFallback vendor={vendor} size={size} />}
+    <span className={`vendor-logo ${className || ""}`} title={vendor}>
+      <Svg size={size} />
     </span>
   );
 }

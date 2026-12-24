@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import type { TimelineEvent } from "../types";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 import { localizeTimelineDetail } from "../i18n/backendText";
 
 function EventIcon({ type }: { type: string }) {
@@ -114,19 +116,22 @@ export default function Timeline() {
       : events.filter((e) => e.event_type === filter);
 
   return (
+    <PullToRefresh onRefresh={() => loadEvents(true)}>
     <div className="page">
       <div className="page-header">
         <h2>
           <Clock size={18} /> {t("timeline.title")}
         </h2>
-        <button
-          className="btn btn-secondary"
-          onClick={() => loadEvents(true)}
-          disabled={loading}
-        >
-          <RefreshCw size={16} className={loading ? "spin" : ""} />
-          {t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button
+            className="btn btn-secondary"
+            onClick={() => loadEvents(true)}
+            disabled={loading}
+          >
+            <RefreshCw size={16} className={loading ? "spin" : ""} />
+            {t("common.refresh")}
+          </button>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -219,5 +224,6 @@ export default function Timeline() {
         <div className="loading-inline">{t("timeline.loading")}</div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

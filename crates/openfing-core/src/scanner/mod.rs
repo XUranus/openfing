@@ -12,6 +12,7 @@ pub mod router_vuln;
 pub mod security;
 pub mod snmp;
 pub mod ssdp;
+pub mod tls_probe;
 pub mod upnp;
 
 use crate::model::*;
@@ -27,6 +28,7 @@ type DeviceProbeResult = (
     Option<netbios::NetbiosInfo>,
     Option<snmp::SnmpInfo>,
     Option<http_probe::HttpProbeResult>,
+    Option<tls_probe::TlsCertInfo>,
 );
 
 /// Configuration for scan behavior
@@ -206,6 +208,19 @@ impl Scanner {
                                     device.device_model = Some(model);
                                 }
                             }
+                            // AirPlay/HomeKit TXT deviceid often embeds the MAC address
+                            if device.mac.is_none() {
+                                if let Some(mac) = mdns::extract_mac_from_service(svc) {
+                                    device.mac = Some(MacAddress::new(&mac));
+                                }
+                            }
+                            // mDNS TXT records may also expose the manufacturer
+                            if device.vendor.is_none() {
+                                if let Some(vendor) = mdns::extract_vendor_from_service(svc) {
+                                    debug!("mDNS vendor for {}: {}", ip, vendor);
+                                    device.vendor = Some(vendor);
+                                }
+                            }
                         }
                     }
                 }
@@ -254,6 +269,14 @@ impl Scanner {
                         if device.hostname.is_none() {
                             if let Some(name) = &info.friendly_name {
                                 device.hostname = Some(name.clone());
+                            }
+                        }
+                        // Vendor from UPnP manufacturer or SERVER header
+                        if device.vendor.is_none() {
+                            if let Some(mfr) = &info.manufacturer {
+                                device.vendor = Some(mfr.clone());
+                            } else if let Some(server) = &ssdp_dev.server {
+                                device.vendor = crate::fingerprint::infer_vendor_from_text(server);
                             }
                         }
                     }
@@ -359,7 +382,7 @@ impl Scanner {
 
         let probe_results: Vec<DeviceProbeResult> =
             futures::stream::iter(probe_ips.into_iter().map(|(ip, try_http)| async move {
-                let (nb, snmp, http) = tokio::join!(
+                let (nb, snmp, http, tls) = tokio::join!(
                     netbios::query_netbios_name(ip),
                     snmp::query_snmp(ip),
                     async {
@@ -369,15 +392,22 @@ impl Scanner {
                             None
                         }
                     },
+                    async {
+                        if try_http {
+                            tls_probe::probe_https_cert_ports(ip).await
+                        } else {
+                            None
+                        }
+                    },
                 );
-                (ip, nb, snmp, http)
+                (ip, nb, snmp, http, tls)
             }))
             .buffer_unordered(16)
             .collect()
             .await;
 
         // Apply probe results
-        for (ip, nb, snmp_info, http) in probe_results {
+        for (ip, nb, snmp_info, http, tls) in probe_results {
             if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
                 if let Some(nb) = nb {
                     if device.hostname.is_none() {
@@ -398,6 +428,9 @@ impl Scanner {
                     }
                     device.http_server = h.server;
                     device.http_title = h.title;
+                }
+                if let Some(cert) = tls {
+                    apply_tls_cert(device, cert);
                 }
             }
         }
@@ -530,14 +563,15 @@ impl Scanner {
 
         // Run extended probes concurrently — skip probes when the host appears
         // completely silent to keep offline scans fast.
-        let (netbios_result, snmp_result, http_result) = if ping_ok || has_open_ports {
+        let (netbios_result, snmp_result, http_result, tls_result) = if ping_ok || has_open_ports {
             tokio::join!(
                 netbios::query_netbios_name(ip),
                 snmp::query_snmp(ip),
                 http_probe::probe_http_ports(ip),
+                tls_probe::probe_https_cert_ports(ip),
             )
         } else {
-            (None, None, None)
+            (None, None, None, None)
         };
 
         // Apply NetBIOS results
@@ -565,7 +599,28 @@ impl Scanner {
             device.http_title = http.title;
         }
 
+        // Apply TLS certificate hints (vendor/model) when the device exposes HTTPS
+        if let Some(cert) = tls_result {
+            apply_tls_cert(&mut device, cert);
+        }
+
         Ok(device)
+    }
+}
+
+/// Apply vendor/model hints extracted from a device's TLS certificate.
+fn apply_tls_cert(device: &mut Device, cert: tls_probe::TlsCertInfo) {
+    if device.vendor.is_none() {
+        let text = cert.vendor_text();
+        if !text.is_empty() {
+            device.vendor = crate::fingerprint::infer_vendor_from_text(&text);
+        }
+    }
+    if device.device_model.is_none() {
+        if let Some(model) = cert.model_hint(device.ip) {
+            debug!("TLS model hint for {}: {}", device.ip, model);
+            device.device_model = Some(model);
+        }
     }
 }
 

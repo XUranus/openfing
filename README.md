@@ -1,4 +1,6 @@
-# 🌐 OpenFing
+<img src="docs/static/img/logo.svg" alt="OpenFing logo" width="44" height="44" align="top" />
+
+# OpenFing
 
 > Open-source, cross-platform network scanner and security tool — an alternative to Fing.
 

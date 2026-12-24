@@ -31,8 +31,13 @@ pub fn classify_by_ports(ports: &[Port]) -> DeviceType {
         return DeviceType::Router;
     }
 
+    // ── Apple mobile device (lockdownd / Wi-Fi sync) ──
+    if tcp_ports.contains(&62078) {
+        return DeviceType::Smartphone;
+    }
+
     // ── Printer ──
-    if tcp_ports.contains(&631) || tcp_ports.contains(&9100) {
+    if tcp_ports.contains(&631) || tcp_ports.contains(&9100) || tcp_ports.contains(&515) {
         return DeviceType::Printer;
     }
 

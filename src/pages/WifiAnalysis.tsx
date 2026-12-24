@@ -316,7 +316,7 @@ export default function WifiAnalysis() {
                           <SignalGauge dbm={net.signal_dbm} size={36} />
                           <div>
                             <strong>{net.ssid || t("wifi.hidden")}</strong>
-                            {net.is_connected && <span style={{ marginLeft: 6, fontSize: "0.65rem", color: "var(--success)" }}>✓ {t("wifi.connected")}</span>}
+                            {net.is_connected && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, marginLeft: 6, fontSize: "0.65rem", color: "var(--success)" }}><CheckCircle size={12} /> {t("wifi.connected")}</span>}
                           </div>
                         </div>
                       </td>

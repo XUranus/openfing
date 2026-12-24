@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Zap, Plus, Trash2, ToggleLeft, ToggleRight, Loader, AlertCircle } from "lucide-react";
 import type { AutomationRule, Trigger, Condition, RuleAction } from "../types";
 import { useTranslation, type TranslationKey } from "../i18n";
+import AdaptiveSelect from "../components/AdaptiveSelect";
 
 const TRIGGER_VALUES = ["NewDevice", "DeviceOffline", "DeviceOnline", "InternetDown", "InternetUp", "PortOpen", "LatencyAbove"] as const;
 
@@ -159,15 +160,25 @@ export default function Automation() {
             </div>
             <div className="setting-row">
               <label>{t("automation.trigger")}</label>
-              <select value={triggerType} onChange={(e) => setTriggerType(e.target.value)}>
-                {TRIGGER_VALUES.map((v) => <option key={v} value={v}>{t(TRIGGER_KEYS[v] as TranslationKey)}</option>)}
-              </select>
+              <AdaptiveSelect
+                value={triggerType}
+                onChange={setTriggerType}
+                options={TRIGGER_VALUES.map((v) => ({
+                  value: v,
+                  label: t(TRIGGER_KEYS[v] as TranslationKey),
+                }))}
+              />
             </div>
             <div className="setting-row">
               <label>{t("automation.condition")}</label>
-              <select value={conditionType} onChange={(e) => setConditionType(e.target.value)}>
-                {CONDITION_VALUES.map((v) => <option key={v} value={v}>{t(CONDITION_KEYS[v] as TranslationKey)}</option>)}
-              </select>
+              <AdaptiveSelect
+                value={conditionType}
+                onChange={setConditionType}
+                options={CONDITION_VALUES.map((v) => ({
+                  value: v,
+                  label: t(CONDITION_KEYS[v] as TranslationKey),
+                }))}
+              />
             </div>
             {triggerType === "PortOpen" && (
               <div className="setting-row">
@@ -201,9 +212,14 @@ export default function Automation() {
             )}
             <div className="setting-row">
               <label>{t("automation.action")}</label>
-              <select value={actionType} onChange={(e) => setActionType(e.target.value)}>
-                {ACTION_VALUES.map((v) => <option key={v} value={v}>{t(ACTION_KEYS[v] as TranslationKey)}</option>)}
-              </select>
+              <AdaptiveSelect
+                value={actionType}
+                onChange={setActionType}
+                options={ACTION_VALUES.map((v) => ({
+                  value: v,
+                  label: t(ACTION_KEYS[v] as TranslationKey),
+                }))}
+              />
             </div>
             {(actionType === "SendNotification" || actionType === "LogEvent") && (
               <div className="setting-row">

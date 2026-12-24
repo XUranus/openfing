@@ -5,6 +5,7 @@ import { Route, RefreshCw, Play, Hash, Target, Timer } from "lucide-react";
 import GlassTable from "../components/GlassTable";
 import type { Column } from "../components/GlassTable";
 import { useTranslation } from "../i18n";
+import { isAndroid } from "../utils/platform";
 
 interface TracerouteHop {
   hop: number;
@@ -47,7 +48,7 @@ export default function TraceroutePage() {
         <h2>
           <Route size={18} /> {t("traceroute.title")}
         </h2>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className={`traceroute-controls ${isAndroid ? "traceroute-controls-android" : ""}`}>
           <input
             type="text"
             value={target}

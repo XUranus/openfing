@@ -4,6 +4,7 @@ import { Settings as SettingsIcon, Save, AlertTriangle } from "lucide-react";
 import type { AppSettings } from "../types";
 import { applyTheme } from "../utils/theme";
 import { useTranslation, localeOptions, type Locale } from "../i18n";
+import AdaptiveSelect from "../components/AdaptiveSelect";
 
 export default function Settings() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -71,34 +72,30 @@ export default function Settings() {
           <h3>{t("settings.appearance")}</h3>
           <div className="setting-row">
             <label>{t("settings.language")}</label>
-            <select
+            <AdaptiveSelect
               value={locale}
-              onChange={(e) => {
-                const val = e.target.value;
+              onChange={(val) => {
                 if (localeOptions.some((opt) => opt.value === val)) {
                   setLocale(val as Locale);
                 }
               }}
-            >
-              {localeOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+              options={localeOptions.map((opt) => ({ value: opt.value, label: opt.label }))}
+            />
           </div>
           <div className="setting-row">
             <label>{t("settings.theme")}</label>
-            <select
+            <AdaptiveSelect
               value={settings.theme}
-              onChange={(e) => {
-                const newTheme = e.target.value;
+              onChange={(newTheme) => {
                 setSettings({ ...settings, theme: newTheme });
                 applyTheme(newTheme);
               }}
-            >
-              <option value="system">{t("settings.themeSystem")}</option>
-              <option value="light">{t("settings.themeLight")}</option>
-              <option value="dark">{t("settings.themeDark")}</option>
-            </select>
+              options={[
+                { value: "system", label: t("settings.themeSystem") },
+                { value: "light", label: t("settings.themeLight") },
+                { value: "dark", label: t("settings.themeDark") },
+              ]}
+            />
           </div>
         </div>
 
@@ -149,22 +146,23 @@ export default function Settings() {
           </div>
           <div className="setting-row">
             <label>{t("settings.autoScanInterval")}</label>
-            <select
-              value={settings.auto_scan_interval_secs}
-              onChange={(e) =>
+            <AdaptiveSelect
+              value={String(settings.auto_scan_interval_secs)}
+              onChange={(val) =>
                 setSettings({
                   ...settings,
-                  auto_scan_interval_secs: parseIntSafe(e.target.value, 0),
+                  auto_scan_interval_secs: parseIntSafe(val, 0),
                 })
               }
-            >
-              <option value={0}>{t("settings.intervalOff")}</option>
-              <option value={300}>{t("settings.interval5min")}</option>
-              <option value={900}>{t("settings.interval15min")}</option>
-              <option value={1800}>{t("settings.interval30min")}</option>
-              <option value={3600}>{t("settings.interval1hr")}</option>
-              <option value={21600}>{t("settings.interval6hr")}</option>
-            </select>
+              options={[
+                { value: "0", label: t("settings.intervalOff") },
+                { value: "300", label: t("settings.interval5min") },
+                { value: "900", label: t("settings.interval15min") },
+                { value: "1800", label: t("settings.interval30min") },
+                { value: "3600", label: t("settings.interval1hr") },
+                { value: "21600", label: t("settings.interval6hr") },
+              ]}
+            />
           </div>
         </div>
 
@@ -205,18 +203,13 @@ export default function Settings() {
           {settings.auto_speed_test_enabled && (
             <div className="setting-row">
               <label>{t("settings.autoSpeedTestInterval")}</label>
-              <select
-                value={settings.auto_speed_test_interval_hours}
-                onChange={(e) =>
-                  setSettings({ ...settings, auto_speed_test_interval_hours: parseIntSafe(e.target.value, 6) })
+              <AdaptiveSelect
+                value={String(settings.auto_speed_test_interval_hours)}
+                onChange={(val) =>
+                  setSettings({ ...settings, auto_speed_test_interval_hours: parseIntSafe(val, 6) })
                 }
-              >
-                <option value={1}>1h</option>
-                <option value={3}>3h</option>
-                <option value={6}>6h</option>
-                <option value={12}>12h</option>
-                <option value={24}>24h</option>
-              </select>
+                options={[1, 3, 6, 12, 24].map((h) => ({ value: String(h), label: `${h}h` }))}
+              />
             </div>
           )}
         </div>
@@ -431,16 +424,17 @@ export default function Settings() {
           <h3>{t("settings.debugging")}</h3>
           <div className="setting-row">
             <label>{t("settings.logLevel")}</label>
-            <select
+            <AdaptiveSelect
               value={settings.log_level || "info"}
-              onChange={(e) => setSettings({ ...settings, log_level: e.target.value })}
-            >
-              <option value="trace">{t("settings.logLevelTrace")}</option>
-              <option value="debug">{t("settings.logLevelDebug")}</option>
-              <option value="info">{t("settings.logLevelInfo")}</option>
-              <option value="warn">{t("settings.logLevelWarn")}</option>
-              <option value="error">{t("settings.logLevelError")}</option>
-            </select>
+              onChange={(val) => setSettings({ ...settings, log_level: val })}
+              options={[
+                { value: "trace", label: t("settings.logLevelTrace") },
+                { value: "debug", label: t("settings.logLevelDebug") },
+                { value: "info", label: t("settings.logLevelInfo") },
+                { value: "warn", label: t("settings.logLevelWarn") },
+                { value: "error", label: t("settings.logLevelError") },
+              ]}
+            />
           </div>
         </div>
       </div>

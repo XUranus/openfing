@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Keep JNI bridge classes/methods (called from Rust via JNI).
+-keep class com.openfing.desktop.WifiHelper { *; }
+-keep class com.openfing.desktop.MainActivity { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

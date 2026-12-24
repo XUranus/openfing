@@ -31,8 +31,8 @@ describe('Devices', () => {
 
     await waitFor(() => {
       // Device cards should render with device IPs
-      expect(screen.getByText('192.168.1.100')).toBeTruthy();
-      expect(screen.getByText('192.168.1.1')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.100')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.1')).toBeTruthy();
     });
   });
 
@@ -53,14 +53,33 @@ describe('Devices', () => {
       // Model shown as device name (falls back to hostname if no model)
       expect(screen.getByText('MacBook Pro (MacBookPro18,3)')).toBeTruthy();
       // IP shown in meta
-      expect(screen.getByText('192.168.1.100')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.100')).toBeTruthy();
       // MAC shown in meta
       expect(screen.getByText('AA:BB:CC:DD:EE:FF')).toBeTruthy();
       // Vendor shown in meta
       expect(screen.getByText('Apple Inc.')).toBeTruthy();
-      // Status (rendered as a status dot with a title attribute)
-      expect(screen.getByTitle('online')).toBeTruthy();
     });
+  });
+
+  it('grays out offline device rows', async () => {
+    renderWithProviders(<DevicesWithInit />, {
+      overrides: {
+        scan_network: () => mockDevices,
+      },
+    });
+
+    const user = (await import('@testing-library/user-event')).default.setup();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Scan/i })).not.toBeDisabled();
+    });
+    await user.click(screen.getByRole('button', { name: /Scan/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('old-phone')).toBeTruthy();
+    });
+
+    expect(screen.getByText('old-phone').closest('tr')).toHaveClass('device-row-offline');
+    expect(screen.getByText('MacBook Pro (MacBookPro18,3)').closest('tr')).not.toHaveClass('device-row-offline');
   });
 
   it('shows gateway badge for gateway devices', async () => {
@@ -96,7 +115,7 @@ describe('Devices', () => {
 
     // Wait for devices to appear
     await waitFor(() => {
-      expect(screen.getByText('192.168.1.100')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.100')).toBeTruthy();
     });
 
     // Filter by hostname (search matches hostname even if model is displayed)

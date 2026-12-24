@@ -8,6 +8,9 @@ const ko: Record<TranslationKey, string> = {
   "common.loading": "로딩 중...",
   "common.error": "오류",
   "common.refresh": "새로고침",
+  "common.pullToRefresh": "아래로 당겨 새로고침",
+  "common.releaseToRefresh": "놓아서 새로고침",
+  "common.refreshing": "새로고침 중...",
   "common.back": "뒤로",
   "common.retry": "재시도",
   "common.scan": "스캔",
@@ -60,6 +63,7 @@ const ko: Record<TranslationKey, string> = {
   // 테이블 헤더
   "table.ipAddress": "IP 주소",
   "table.hostname": "호스트명",
+  "table.hostOrIp": "호스트명 / IP",
   "table.macAddress": "MAC 주소",
   "table.vendor": "벤더",
   "table.type": "유형",
@@ -91,6 +95,7 @@ const ko: Record<TranslationKey, string> = {
   "devices.unblock": "차단 해제",
   "devices.blockConfirm": "{{name}} ({{ip}})을(를) 네트워크에서 차단하시겠습니까?",
   "devices.exportCsv": "CSV 내보내기",
+  "devices.filtersExport": "필터 및 내보내기",
   "devices.exportJson": "JSON 내보내기",
 
   // 장치 상세

@@ -1,9 +1,21 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+/// Full IEEE MA-L OUI database (generated from the system hwdata OUI list),
+/// used as a fallback for prefixes not covered by the curated short-name list.
+static FULL_OUI_DB: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    include_str!("../../data/oui.txt")
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect()
+});
+
 /// Look up a vendor by OUI prefix (first 3 octets of MAC address)
 pub fn lookup_vendor(oui: &str) -> Option<String> {
-    OUI_DB.get(oui).map(|s| s.to_string())
+    if let Some(v) = OUI_DB.get(oui) {
+        return Some(v.to_string());
+    }
+    FULL_OUI_DB.get(oui).map(|s| s.to_string())
 }
 
 /// Lazily loaded OUI database (top vendors)

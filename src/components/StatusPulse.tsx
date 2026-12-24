@@ -7,7 +7,10 @@ interface StatusPulseProps {
 
 export default function StatusPulse({ online, size = 8 }: StatusPulseProps) {
   return (
-    <span style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+    <span
+      title={online ? "online" : "offline"}
+      style={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+    >
       {online && (
         <motion.span
           style={{

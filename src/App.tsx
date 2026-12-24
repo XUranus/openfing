@@ -83,8 +83,8 @@ const navItems: NavItem[] = [
   { to: "/settings", icon: <SettingsIcon size={16} />, labelKey: "nav.settings" },
 ];
 
-/* Primary items shown in bottom nav (5 items) */
-const bottomNavItems: NavItem[] = ["/", "/devices", "/speed", "/security", "/settings"]
+/* Primary items shown in bottom nav (3 links + More = 4 tabs on phones) */
+const bottomNavItems: NavItem[] = ["/", "/devices", "/security"]
   .map((to) => navItems.find((item) => item.to === to)!);
 
 /* Items shown in the "More" sheet (remaining 10) */

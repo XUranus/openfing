@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { MouseEvent } from "react";
 import { isMac, isWindows } from "../utils/platform";
+import Logo from "./Logo";
 
 export default function TitleBar() {
   const win = getCurrentWindow();
@@ -20,27 +21,7 @@ export default function TitleBar() {
     <div className="titlebar">
       {/* App brand — top-left of the title bar */}
       <div className="titlebar-brand" aria-label="OpenFing">
-        <svg width={22} height={22} viewBox="0 0 512 512" fill="none" className="titlebar-brand-logo">
-          <defs>
-            <linearGradient id="titlebar-brand-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#3b82f6" />
-            </linearGradient>
-            <radialGradient id="titlebar-brand-r1" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fff" stopOpacity="0.9" />
-              <stop offset="100%" stopColor="#fff" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="titlebar-brand-r2" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fff" stopOpacity="0" />
-              <stop offset="40%" stopColor="#fff" stopOpacity="0.5" />
-              <stop offset="100%" stopColor="#fff" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="512" height="512" rx="108" fill="url(#titlebar-brand-bg)" />
-          <circle cx="256" cy="256" r="150" fill="url(#titlebar-brand-r2)" />
-          <circle cx="256" cy="256" r="80" fill="url(#titlebar-brand-r1)" />
-          <circle cx="256" cy="256" r="24" fill="#fff" />
-        </svg>
+        <Logo size={22} className="titlebar-brand-logo" />
         <span>OpenFing</span>
       </div>
 

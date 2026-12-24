@@ -53,13 +53,13 @@ describe('DeviceDetail', () => {
 
     await waitFor(() => {
       // IP appears in header h2 and in the Network card dd
-      expect(screen.getAllByText('192.168.1.100').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByTitle('192.168.1.100').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('AA:BB:CC:DD:EE:FF')).toBeTruthy();
       // hostname appears in header h2 and in the Network card dd
       expect(screen.getAllByText('test-laptop').length).toBeGreaterThanOrEqual(2);
       // Device card
       expect(screen.getByText('Apple Inc.')).toBeTruthy();
-      expect(screen.getByText('laptop')).toBeTruthy();
+      expect(screen.getByText('Laptop')).toBeTruthy();
       expect(screen.getByText('macOS')).toBeTruthy();
       // Section headers
       expect(screen.getByText('Network')).toBeTruthy();

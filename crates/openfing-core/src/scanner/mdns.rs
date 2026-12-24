@@ -17,6 +17,19 @@ pub struct MdnsService {
     pub properties: HashMap<String, String>,
 }
 
+/// Look up a TXT property key case-insensitively.
+fn prop<'a>(svc: &'a MdnsService, key: &str) -> Option<&'a str> {
+    if let Some(v) = svc.properties.get(key) {
+        if !v.is_empty() {
+            return Some(v.as_str());
+        }
+    }
+    svc.properties
+        .iter()
+        .find(|(k, v)| k.eq_ignore_ascii_case(key) && !v.is_empty())
+        .map(|(_, v)| v.as_str())
+}
+
 /// Extract a human-readable device model name from mDNS service properties.
 ///
 /// Different service types expose model info in different TXT record keys:
@@ -62,15 +75,104 @@ pub fn extract_model_from_service(svc: &MdnsService) -> Option<String> {
         }
     }
 
-    // Generic: try common TXT record keys
-    for key in &["model", "device", "product"] {
-        if let Some(val) = svc.properties.get(*key) {
-            if !val.is_empty() {
-                return Some(val.clone());
+    // Generic: try common TXT record keys (printers expose `ty` / `usb_MDL`)
+    for key in &[
+        "model", "device", "product", "md", "ty", "usb_MDL", "usb_mdl",
+    ] {
+        if let Some(val) = prop(svc, key) {
+            return Some(val.to_string());
+        }
+    }
+
+    None
+}
+
+/// Extract a vendor/manufacturer from mDNS TXT records when devices expose it.
+/// Many smart-home devices publish `manufacturer`, `vendor`, `brand`, `mn`
+/// (manufacturer name) or `model` fields even when MAC addresses are hidden.
+pub fn extract_vendor_from_service(svc: &MdnsService) -> Option<String> {
+    let vendor_keys = [
+        "manufacturer",
+        "manufacturer_name",
+        "vendor",
+        "brand",
+        "make",
+        "mfg",
+        "usb_mfg",
+        "mn",
+    ];
+    for (key, value) in &svc.properties {
+        if vendor_keys.contains(&key.to_lowercase().as_str()) {
+            let value = value.trim();
+            if !value.is_empty() {
+                return Some(
+                    crate::fingerprint::infer_vendor_from_text(value)
+                        .unwrap_or_else(|| value.to_string()),
+                );
             }
         }
     }
 
+    // Infer from common model/name TXT keys (e.g. "Xiaomi Mi 10", "EPSON L3250").
+    for key in [
+        "model", "md", "device", "product", "fn", "am", "ty", "usb_mdl",
+    ] {
+        if let Some(value) = prop(svc, key) {
+            if let Some(vendor) = crate::fingerprint::infer_vendor_from_text(value) {
+                return Some(vendor);
+            }
+        }
+    }
+
+    let st = svc.service_type.to_lowercase();
+    // Apple ecosystem services.
+    if st.contains("airplay")
+        || st.contains("raop")
+        || st.contains("homekit")
+        || st.contains("hap")
+        || st.contains("companion-link")
+        || st.contains("touch-able")
+        || st.contains("appletv")
+    {
+        return Some("Apple".into());
+    }
+    // ESPHome devices are almost always ESP32/ESP8266 based.
+    if st.contains("esphomelib") {
+        return Some("Espressif".into());
+    }
+    // Google Cast defaults to Google when no stronger model/vendor hint exists.
+    if st.contains("googlecast") {
+        return Some("Google".into());
+    }
+    None
+}
+
+/// Extract a MAC address from mDNS TXT records (AirPlay/HomeKit expose
+/// `deviceid` such as `AA:BB:CC:DD:EE:FF`).
+pub fn extract_mac_from_service(svc: &MdnsService) -> Option<String> {
+    for key in ["deviceid", "deviceId", "device_id", "mac", "MAC"] {
+        if let Some(value) = svc.properties.get(key) {
+            let norm = value.trim().replace('-', ":").to_uppercase();
+            let parts: Vec<&str> = norm.split(':').collect();
+            if parts.len() == 6
+                && parts
+                    .iter()
+                    .all(|p| p.len() == 2 && u8::from_str_radix(p, 16).is_ok())
+            {
+                return Some(norm);
+            }
+            // deviceid may be a 12-char hex string without separators
+            if norm.len() == 12 && norm.chars().all(|c| c.is_ascii_hexdigit()) {
+                let fmt = norm
+                    .as_bytes()
+                    .chunks(2)
+                    .map(|c| std::str::from_utf8(c).unwrap_or(""))
+                    .collect::<Vec<_>>()
+                    .join(":");
+                return Some(fmt);
+            }
+        }
+    }
     None
 }
 
@@ -174,14 +276,26 @@ pub async fn discover_services() -> Result<Vec<MdnsService>> {
         "_https._tcp.local.",
         "_ssh._tcp.local.",
         "_smb._tcp.local.",
+        "_workstation._tcp.local.",
+        "_device-info._tcp.local.",
         "_printer._tcp.local.",
         "_ipp._tcp.local.",
+        "_ipps._tcp.local.",
+        "_scanner._tcp.local.",
+        "_afpovertcp._tcp.local.",
+        "_daap._tcp.local.",
         "_airplay._tcp.local.",
         "_raop._tcp.local.",
         "_homekit._tcp.local.",
+        "_hap._tcp.local.",
+        "_companion-link._tcp.local.",
+        "_touch-able._tcp.local.",
+        "_appletv-v2._tcp.local.",
         "_googlecast._tcp.local.",
         "_spotify-connect._tcp.local.",
         "_androidtvremote._tcp.local.",
+        "_esphomelib._tcp.local.",
+        "_matter._tcp.local.",
     ];
 
     // Browse all service types concurrently
@@ -328,6 +442,33 @@ mod tests {
     fn test_no_model_returns_none() {
         let svc = make_service("_http._tcp.local.", vec![("name", "some device")]);
         assert_eq!(extract_model_from_service(&svc), None);
+    }
+
+    #[test]
+    fn test_printer_txt_model_and_vendor() {
+        let svc = make_service(
+            "_ipp._tcp.local.",
+            vec![
+                ("usb_MFG", "EPSON"),
+                ("usb_MDL", "EPSON L3250 Series"),
+                ("ty", "EPSON L3250 Series"),
+            ],
+        );
+        assert_eq!(
+            extract_model_from_service(&svc).unwrap(),
+            "EPSON L3250 Series"
+        );
+        assert_eq!(extract_vendor_from_service(&svc).unwrap(), "Epson");
+    }
+
+    #[test]
+    fn test_service_type_vendor_hints() {
+        let apple = make_service("_touch-able._tcp.local.", vec![]);
+        assert_eq!(extract_vendor_from_service(&apple).unwrap(), "Apple");
+        let google = make_service("_googlecast._tcp.local.", vec![]);
+        assert_eq!(extract_vendor_from_service(&google).unwrap(), "Google");
+        let esphome = make_service("_esphomelib._tcp.local.", vec![]);
+        assert_eq!(extract_vendor_from_service(&esphome).unwrap(), "Espressif");
     }
 
     #[test]

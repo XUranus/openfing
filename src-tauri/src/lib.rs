@@ -3,12 +3,25 @@ pub mod commands;
 use commands::scan::AppState;
 use openfing_core::settings;
 use openfing_core::state::ScannerState;
-use tauri::{Emitter, Manager};
+#[cfg(desktop)]
+use tauri::Emitter;
+use tauri::Manager;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::Registry;
 use tracing_subscriber::reload;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
+
+/// Capture the Android JavaVM pointer when the native library is loaded.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn JNI_OnLoad(
+    vm: *mut std::ffi::c_void,
+    _reserved: *mut std::ffi::c_void,
+) -> i32 {
+    openfing_core::network::wifi::set_android_java_vm(vm);
+    0x0001_0006 // JNI_VERSION_1_6
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

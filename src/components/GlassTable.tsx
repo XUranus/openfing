@@ -32,6 +32,8 @@ interface GlassTableDataProps<T> {
   className?: string;
   emptyText?: string;
   onRowClick?: (row: T, index: number) => void;
+  /** Optional extra class name for each row (e.g. dimmed offline rows). */
+  rowClassName?: (row: T, index: number) => string | undefined;
 }
 
 export default function GlassTable<T>(props: GlassTableDataProps<T>): JSX.Element;
@@ -52,6 +54,7 @@ function ResponsiveTable<T>({
   className = "",
   emptyText,
   onRowClick,
+  rowClassName,
 }: GlassTableDataProps<T>) {
   const bp = useBreakpoint();
   const visible = filterByPriority(columns, bp);
@@ -83,6 +86,7 @@ function ResponsiveTable<T>({
             data.map((row, i) => (
               <tr
                 key={rowKey(row, i)}
+                className={rowClassName?.(row, i) || undefined}
                 style={onRowClick ? { cursor: "pointer" } : undefined}
                 onClick={onRowClick ? () => onRowClick(row, i) : undefined}
                 {...(onRowClick

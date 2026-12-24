@@ -260,12 +260,18 @@ fn read_arp_cache_proc() -> Vec<(Ipv4Addr, String)> {
 /// Read ARP cache via `ip neigh` command (available on Android 10+ / Linux).
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn read_arp_cache_ip_neigh() -> Vec<(Ipv4Addr, String)> {
-    let output = match std::process::Command::new("ip")
-        .args(["neigh", "show"])
-        .output()
-    {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
-        _ => return Vec::new(),
+    let output = ["ip", "/system/bin/ip", "/system/xbin/ip"]
+        .iter()
+        .find_map(|bin| {
+            std::process::Command::new(bin)
+                .args(["neigh", "show"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+        });
+    let output = match output {
+        Some(o) => String::from_utf8_lossy(&o.stdout).to_string(),
+        None => return Vec::new(),
     };
 
     let mut entries = Vec::new();

@@ -6,6 +6,9 @@ const en = {
   "common.loading": "Loading...",
   "common.error": "Error",
   "common.refresh": "Refresh",
+  "common.pullToRefresh": "Pull to refresh",
+  "common.releaseToRefresh": "Release to refresh",
+  "common.refreshing": "Refreshing...",
   "common.back": "Back",
   "common.retry": "Retry",
   "common.scan": "Scan",
@@ -58,6 +61,7 @@ const en = {
   // Table headers (shared)
   "table.ipAddress": "IP Address",
   "table.hostname": "Hostname",
+  "table.hostOrIp": "Hostname / IP",
   "table.macAddress": "MAC Address",
   "table.vendor": "Vendor",
   "table.type": "Type",
@@ -89,6 +93,7 @@ const en = {
   "devices.unblock": "Unblock",
   "devices.blockConfirm": "Block {{name}} ({{ip}}) from the network?",
   "devices.exportCsv": "Export as CSV",
+  "devices.filtersExport": "Filter & Export",
   "devices.exportJson": "Export as JSON",
 
   // Device Detail

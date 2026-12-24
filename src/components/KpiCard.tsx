@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { motion } from "framer-motion";
+import { TrendingDown, TrendingUp } from "lucide-react";
 import AnimatedNumber from "./AnimatedNumber";
 import Sparkline from "./Sparkline";
 
@@ -41,7 +42,7 @@ export default function KpiCard({
         <div className="kpi-label">{label}</div>
         {trend && (
           <div className={`kpi-trend ${trend.direction}`}>
-            {trend.direction === "up" ? "↑" : "↓"} {trend.value}%
+            {trend.direction === "up" ? <TrendingUp size={12} /> : <TrendingDown size={12} />} {trend.value}%
           </div>
         )}
       </div>

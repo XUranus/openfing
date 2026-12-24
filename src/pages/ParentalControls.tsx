@@ -5,6 +5,9 @@ import { Baby, Plus, Trash2, RefreshCw, Clock } from "lucide-react";
 import { useScan } from "../context/ScanContext";
 import type { ScheduleRule } from "../types";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
+import AdaptiveSelect from "../components/AdaptiveSelect";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -94,16 +97,19 @@ export default function ParentalControls() {
   }
 
   return (
+    <PullToRefresh onRefresh={loadRules}>
     <div className="page">
       <div className="page-header">
         <h2>
           <Baby size={18} /> {t("parental.title")}
         </h2>
         <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn btn-secondary" onClick={loadRules} disabled={loading}>
-            <RefreshCw size={16} className={loading ? "spin" : ""} />
-            {t("common.refresh")}
-          </button>
+          {!isAndroid && (
+            <button className="btn btn-secondary" onClick={loadRules} disabled={loading}>
+              <RefreshCw size={16} className={loading ? "spin" : ""} />
+              {t("common.refresh")}
+            </button>
+          )}
           <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
             <Plus size={16} /> {t("parental.addRule")}
           </button>
@@ -121,30 +127,39 @@ export default function ParentalControls() {
           <h3>{t("parental.newRule")}</h3>
           <div className="setting-row">
             <label>{t("parental.device")}</label>
-            <select value={selectedIp} onChange={(e) => setSelectedIp(e.target.value)}>
-              <option value="">{t("parental.selectDevice")}</option>
-              {devices.map((d) => (
-                <option key={d.ip} value={d.ip}>
-                  {d.hostname || d.vendor || d.ip} ({d.ip})
-                </option>
-              ))}
-            </select>
+            <AdaptiveSelect
+              value={selectedIp}
+              onChange={setSelectedIp}
+              options={[
+                { value: "", label: t("parental.selectDevice") },
+                ...devices.map((d) => ({
+                  value: d.ip,
+                  label: `${d.hostname || d.vendor || d.ip} (${d.ip})`,
+                })),
+              ]}
+            />
           </div>
           <div className="setting-row">
             <label>{t("parental.blockFrom")}</label>
-            <select value={startHour} onChange={(e) => setStartHour(parseInt(e.target.value))}>
-              {Array.from({ length: 24 }, (_, i) => (
-                <option key={i} value={i}>{formatHour(i)}</option>
-              ))}
-            </select>
+            <AdaptiveSelect
+              value={String(startHour)}
+              onChange={(val) => setStartHour(parseInt(val, 10))}
+              options={Array.from({ length: 24 }, (_, i) => ({
+                value: String(i),
+                label: formatHour(i),
+              }))}
+            />
           </div>
           <div className="setting-row">
             <label>{t("parental.blockUntil")}</label>
-            <select value={endHour} onChange={(e) => setEndHour(parseInt(e.target.value))}>
-              {Array.from({ length: 24 }, (_, i) => (
-                <option key={i} value={i}>{formatHour(i)}</option>
-              ))}
-            </select>
+            <AdaptiveSelect
+              value={String(endHour)}
+              onChange={(val) => setEndHour(parseInt(val, 10))}
+              options={Array.from({ length: 24 }, (_, i) => ({
+                value: String(i),
+                label: formatHour(i),
+              }))}
+            />
           </div>
           <div className="setting-row">
             <label>{t("parental.days")}</label>
@@ -224,5 +239,6 @@ export default function ParentalControls() {
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

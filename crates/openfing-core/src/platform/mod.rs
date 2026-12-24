@@ -35,6 +35,23 @@ pub fn get_interfaces() -> Result<Vec<NetworkInterface>> {
         }
     }
 
+    // Prefer real LAN interfaces (Wi-Fi/Ethernet) over tunnels, VPNs and
+    // container/VM bridges so mobile and desktop default to the right subnet.
+    fn iface_priority(t: &InterfaceType) -> u8 {
+        match t {
+            InterfaceType::Wifi | InterfaceType::Ethernet => 0,
+            InterfaceType::Bridge | InterfaceType::Cellular => 1,
+            InterfaceType::Unknown => 2,
+            InterfaceType::Vmware
+            | InterfaceType::VirtualBox
+            | InterfaceType::Docker
+            | InterfaceType::Tunnel
+            | InterfaceType::Wireguard => 3,
+            InterfaceType::Loopback => 4,
+        }
+    }
+    interfaces.sort_by_key(|i| iface_priority(&i.iface_type));
+
     // Try to detect gateways
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {

@@ -3,12 +3,16 @@ import { useParams, useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
 import { useScan } from "../context/ScanContext";
-import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle, Zap, Clock, Calendar, Activity, RefreshCw } from "lucide-react";
+import { ArrowLeft, Wifi, Globe, Shield, Cpu, Loader, AlertCircle, Zap, Clock, Calendar, Activity, RefreshCw, Check, Pencil, NotebookPen } from "lucide-react";
 import type { Device, Port, PresenceEvent } from "../types";
 import { DeviceTypeIcon, VendorLogo, OsIcon } from "../components/icons";
 import GlassTable from "../components/GlassTable";
 import type { Column } from "../components/GlassTable";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
+import { getDeviceTypeLabel } from "../components/deviceColumns";
+import IpAddress from "../components/IpAddress";
 
 export default function DeviceDetail() {
   const { t } = useTranslation();
@@ -176,6 +180,7 @@ export default function DeviceDetail() {
   }
 
   return (
+    <PullToRefresh onRefresh={() => (ip ? doScan(ip) : Promise.resolve())}>
     <div className="device-detail">
       <header className="page-header">
         <button className="btn btn-back" onClick={() => navigate("/devices")}>
@@ -191,18 +196,20 @@ export default function DeviceDetail() {
               autoFocus
               placeholder={device.hostname || device.ip}
             />
-            <button className="btn btn-sm" onClick={saveCustomName} aria-label={t("deviceDetail.saveName")}>✓</button>
+            <button className="btn btn-sm" onClick={saveCustomName} aria-label={t("deviceDetail.saveName")}><Check size={14} /></button>
           </div>
         ) : (
           <h2 tabIndex={0} role="button" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setCustomName(device.custom_name || ""); setEditingName(true); } }} onClick={() => { setCustomName(device.custom_name || ""); setEditingName(true); }} style={{ cursor: 'pointer' }} title={t("deviceDetail.clickToRename")}>
             {device.custom_name || device.hostname || device.ip}
-            <span className="edit-icon" style={{ marginLeft: 6, opacity: 0.4, fontSize: '0.8em' }}>✏️</span>
+            <Pencil className="edit-icon" size={13} style={{ marginLeft: 6, opacity: 0.4, verticalAlign: "middle" }} />
           </h2>
         )}
         {loading && <Loader size={16} className="spin" />}
-        <button className="btn btn-secondary" onClick={() => ip && doScan(ip)} disabled={loading} title={t("common.refresh")}>
-          <RefreshCw size={16} className={loading ? "spin" : ""} /> {t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button className="btn btn-secondary" onClick={() => ip && doScan(ip)} disabled={loading} title={t("common.refresh")}>
+            <RefreshCw size={16} className={loading ? "spin" : ""} /> {t("common.refresh")}
+          </button>
+        )}
         <button className="btn btn-secondary" onClick={() => navigate(`/devices/${ip}/history`)} title={t("deviceHistory.title")}>
           <Clock size={16} /> {t("deviceDetail.history")}
         </button>
@@ -229,7 +236,7 @@ export default function DeviceDetail() {
           <h3><Wifi size={16} /> {t("deviceDetail.network")}</h3>
           <dl>
             <dt>{t("deviceDetail.ipAddress")}</dt>
-            <dd className="mono">{device.ip}</dd>
+            <dd><IpAddress ip={device.ip} netmask={selectedInterface?.netmask} /></dd>
             <dt>{t("deviceDetail.macAddress")}</dt>
             <dd className="mono">{device.mac || t("common.unknown")}</dd>
             <dt>{t("deviceDetail.hostname")}</dt>
@@ -263,7 +270,7 @@ export default function DeviceDetail() {
           <dl>
             <dt>{t("deviceDetail.vendor")}</dt>
             <dd style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              {device.vendor && <VendorLogo vendor={device.vendor} size={18} />}
+              {device.vendor && <VendorLogo vendor={device.vendor} size={28} />}
               {device.vendor || t("common.unknown")}
             </dd>
             {device.device_model && (
@@ -305,7 +312,7 @@ export default function DeviceDetail() {
             <dt>{t("deviceDetail.type")}</dt>
             <dd style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <DeviceTypeIcon type={device.device_type} size={16} />
-              <span className="badge">{device.device_type}</span>
+              <span className="badge">{getDeviceTypeLabel(device.device_type, t)}</span>
             </dd>
             <dt>{t("deviceDetail.osGuess")}</dt>
             <dd style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -326,7 +333,7 @@ export default function DeviceDetail() {
         transition={{ delay: 0.2 }}
         style={{ marginTop: '1rem' }}
       >
-        <h3>📝 {t("deviceDetail.notes")}</h3>
+        <h3><NotebookPen size={16} /> {t("deviceDetail.notes")}</h3>
         {editingNotes ? (
           <div>
             <textarea
@@ -497,5 +504,6 @@ export default function DeviceDetail() {
         )}
       </div>
     </div>
+    </PullToRefresh>
   );
 }

@@ -102,14 +102,9 @@ pub async fn get_privacy_findings(
         .unwrap_or_else(|e| e.into_inner())
         .clone();
 
-    // Get WiFi networks if available (on Android/Linux with WiFi)
-    let wifi_networks = tokio::task::spawn_blocking(|| {
-        let iface = openfing_core::network::wifi::find_wifi_interface()
-            .unwrap_or_else(|| "wlan0".to_string());
-        openfing_core::network::wifi::scan_wifi(&iface).unwrap_or_default()
-    })
-    .await
-    .unwrap_or_default();
+    // Use the cached WiFi scan so the Security page renders immediately;
+    // WiFi scanning takes seconds on Android (and may prompt for permission).
+    let wifi_networks = openfing_core::network::wifi::cached_wifi_networks(300).unwrap_or_default();
 
     Ok(privacy::scan_privacy(&devices, &wifi_networks))
 }

@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { Insight } from "../types";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 
 function CategoryIcon({ category }: { category: string }) {
   switch (category) {
@@ -92,15 +94,18 @@ export default function Insights() {
   const suggestionCount = insights.filter((i) => i.severity === "Suggestion").length;
 
   return (
+    <PullToRefresh onRefresh={loadInsights}>
     <div className="page">
       <div className="page-header">
         <h2>
           <Lightbulb size={18} /> {t("insights.title")}
         </h2>
-        <button className="btn btn-secondary" onClick={loadInsights} disabled={loading}>
-          <RefreshCw size={16} className={loading ? "spin" : ""} />
-          {t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button className="btn btn-secondary" onClick={loadInsights} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "spin" : ""} />
+            {t("common.refresh")}
+          </button>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -201,5 +206,6 @@ export default function Insights() {
         ))}
       </div>
     </div>
+    </PullToRefresh>
   );
 }

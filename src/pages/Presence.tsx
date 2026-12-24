@@ -6,6 +6,8 @@ import type { PresenceStatus, PresenceEvent } from "../types";
 import SegmentedControl from "../components/SegmentedControl";
 import StatusPulse from "../components/StatusPulse";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 
 function formatTime(ts: number): string {
   return new Date(ts * 1000).toLocaleString();
@@ -74,19 +76,22 @@ export default function Presence() {
   const visibleDevices = tab === "home" ? onlineDevices : offlineDevices;
 
   return (
+    <PullToRefresh onRefresh={loadPresence}>
     <div className="page">
       <div className="page-header">
         <h2>
           <Users size={20} /> {t("presence.title")}
         </h2>
-        <button
-          className="btn btn-secondary"
-          onClick={loadPresence}
-          disabled={loading}
-        >
-          <RefreshCw size={14} className={loading ? "spin" : ""} />
-          {t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button
+            className="btn btn-secondary"
+            onClick={loadPresence}
+            disabled={loading}
+          >
+            <RefreshCw size={14} className={loading ? "spin" : ""} />
+            {t("common.refresh")}
+          </button>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -212,5 +217,6 @@ export default function Presence() {
         </div>
       </div>
     </div>
+    </PullToRefresh>
   );
 }

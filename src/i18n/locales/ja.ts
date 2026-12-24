@@ -8,6 +8,9 @@ const ja: Record<TranslationKey, string> = {
   "common.loading": "読み込み中...",
   "common.error": "エラー",
   "common.refresh": "更新",
+  "common.pullToRefresh": "引っ張って更新",
+  "common.releaseToRefresh": "離して更新",
+  "common.refreshing": "更新中...",
   "common.back": "戻る",
   "common.retry": "再試行",
   "common.scan": "スキャン",
@@ -60,6 +63,7 @@ const ja: Record<TranslationKey, string> = {
   // テーブルヘッダー
   "table.ipAddress": "IPアドレス",
   "table.hostname": "ホスト名",
+  "table.hostOrIp": "ホスト名 / IP",
   "table.macAddress": "MACアドレス",
   "table.vendor": "ベンダー",
   "table.type": "タイプ",
@@ -91,6 +95,7 @@ const ja: Record<TranslationKey, string> = {
   "devices.unblock": "ブロック解除",
   "devices.blockConfirm": "{{name}} ({{ip}}) をネットワークからブロックしますか？",
   "devices.exportCsv": "CSVエクスポート",
+  "devices.filtersExport": "フィルターとエクスポート",
   "devices.exportJson": "JSONエクスポート",
 
   // デバイス詳細

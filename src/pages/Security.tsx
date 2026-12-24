@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Info, Router, Camera, Eye, CheckCircle2, XCircle } from "lucide-react";
 import type { SecurityFinding, RouterVulnFinding, CameraFinding, PrivacyFinding, RouterSecurityScore } from "../types";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 import {
   localizeSecurityFinding,
   localizeRouterVuln,
@@ -106,14 +108,17 @@ export default function Security() {
   const affectedDevices = findings.length + routerVulns.length + cameraFindings.length;
 
   return (
+    <PullToRefresh onRefresh={loadFindings}>
     <div className="page">
       <div className="page-header">
         <h2>
           <Shield size={18} /> {t("security.title")}
         </h2>
-        <button className="btn btn-secondary" onClick={loadFindings} disabled={loading}>
-          {loading ? t("common.scanning") : t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button className="btn btn-secondary" onClick={loadFindings} disabled={loading}>
+            {loading ? t("common.scanning") : t("common.refresh")}
+          </button>
+        )}
       </div>
 
       {error && (
@@ -387,5 +392,6 @@ export default function Security() {
         </>
       )}
     </div>
+    </PullToRefresh>
   );
 }

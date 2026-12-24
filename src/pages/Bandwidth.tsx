@@ -7,6 +7,8 @@ import GlassCard from "../components/GlassCard";
 import GlassTable from "../components/GlassTable";
 import type { Column } from "../components/GlassTable";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 
 function formatBytes(bytesPerSec: number): string {
   if (bytesPerSec < 1024) return `${bytesPerSec.toFixed(0)} B/s`;
@@ -86,13 +88,16 @@ export default function Bandwidth() {
   const txHistory = [...history].reverse().map((h) => h.tx_bytes_per_sec);
 
   return (
+    <PullToRefresh onRefresh={async () => { await loadDevices(); if (selectedIp) await loadHistory(selectedIp); }}>
     <div className="page">
       <header className="page-header">
         <h2><Activity size={18} /> {t("bandwidth.title")}</h2>
-        <button className="btn btn-secondary" onClick={loadDevices} disabled={loading}>
-          {loading ? <Loader size={14} className="spin" /> : <RefreshCw size={14} />}
-          {loading ? t("common.scanning") : t("common.refresh")}
-        </button>
+        {!isAndroid && (
+          <button className="btn btn-secondary" onClick={loadDevices} disabled={loading}>
+            {loading ? <Loader size={14} className="spin" /> : <RefreshCw size={14} />}
+            {loading ? t("common.scanning") : t("common.refresh")}
+          </button>
+        )}
       </header>
 
       {error && <div className="error-banner">{error}</div>}
@@ -217,5 +222,6 @@ export default function Bandwidth() {
         </motion.div>
       )}
     </div>
+    </PullToRefresh>
   );
 }

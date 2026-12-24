@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>OpenFing</title>
     <style>
       #splash {
@@ -18,53 +18,17 @@
       @media (prefers-color-scheme: light) {
         #splash { background: #F8F9FB; }
       }
-      #splash svg {
+      #splash img {
         width: 96px;
         height: 96px;
+        border-radius: 22px;
+        box-shadow: 0 12px 36px rgba(38, 99, 235, 0.28);
       }
     </style>
   </head>
   <body>
     <div id="splash">
-      <svg viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="sb" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#3b82f6"/>
-          </linearGradient>
-          <radialGradient id="sr1" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff" stop-opacity="0.9"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="sr2" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff" stop-opacity="0"/>
-            <stop offset="40%" stop-color="#fff" stop-opacity="0.5"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="sr3" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff" stop-opacity="0"/>
-            <stop offset="55%" stop-color="#fff" stop-opacity="0.35"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="sr4" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff" stop-opacity="0"/>
-            <stop offset="65%" stop-color="#fff" stop-opacity="0.2"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="sg" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#fff"/>
-            <stop offset="60%" stop-color="#fff" stop-opacity="0.8"/>
-            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <rect width="512" height="512" rx="108" fill="url(#sb)"/>
-        <circle cx="256" cy="256" r="200" fill="url(#sr4)"/>
-        <circle cx="256" cy="256" r="150" fill="url(#sr3)"/>
-        <circle cx="256" cy="256" r="100" fill="url(#sr2)"/>
-        <circle cx="256" cy="256" r="55" fill="url(#sr1)"/>
-        <circle cx="256" cy="256" r="24" fill="url(#sg)"/>
-        <circle cx="256" cy="256" r="12" fill="#fff"/>
-      </svg>
+      <img src="/logo.svg" alt="OpenFing" />
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

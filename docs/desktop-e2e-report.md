@@ -207,8 +207,8 @@
 | 其他 | Health MTU 改为 Linux DF 二进制探测（失败显示 N/A 而非假 1500）；DNS 失败显示 N/A；UDP 日志降噪；Settings 保存后回读 sanitized 值；API 提示文案明确仅本机；Bandwidth 增加估算说明；Scan 取消不再弹红错 | 四类校验全绿 |
 
 验证命令：
-- `cargo clippy --workspace --all-targets -- -D warnings` ✅
+- `cargo clippy --workspace --all-targets -- -D warnings`（通过）
 - `cargo test --workspace`（84 core tests）✅
-- `npx tsc --noEmit` ✅
+- `npx tsc --noEmit`（通过）
 - `npm test`（16 files / 91 tests）✅
-- `npm run build` ✅
+- `npm run build`（通过）

@@ -8,6 +8,9 @@ const zhTW: Record<TranslationKey, string> = {
   "common.loading": "載入中...",
   "common.error": "錯誤",
   "common.refresh": "重新整理",
+  "common.pullToRefresh": "下拉重新整理",
+  "common.releaseToRefresh": "放開重新整理",
+  "common.refreshing": "重新整理中...",
   "common.back": "返回",
   "common.retry": "重試",
   "common.scan": "掃描",
@@ -60,6 +63,7 @@ const zhTW: Record<TranslationKey, string> = {
   // 表頭
   "table.ipAddress": "IP位址",
   "table.hostname": "主機名稱",
+  "table.hostOrIp": "主機名稱 / IP",
   "table.macAddress": "MAC位址",
   "table.vendor": "廠商",
   "table.type": "類型",
@@ -91,6 +95,7 @@ const zhTW: Record<TranslationKey, string> = {
   "devices.unblock": "解除封鎖",
   "devices.blockConfirm": "確定要封鎖 {{name}} ({{ip}}) 嗎？",
   "devices.exportCsv": "匯出CSV",
+  "devices.filtersExport": "篩選與匯出",
   "devices.exportJson": "匯出JSON",
 
   // 裝置詳情

@@ -47,57 +47,58 @@ mod android_wifi {
     use jni::objects::{JObject, JValue};
     use jni::{AttachGuard, JavaVM};
 
-    /// Get the JavaVM pointer that Tauri/Wry stored during JNI_OnLoad.
-    ///
-    /// Tauri's WryActivity stores the VM in a static field accessible via
-    /// `JNI_OnLoad`. We retrieve it by calling `GetCreatedJavaVMs` through
-    /// the `jni` crate's helper.
-    fn get_java_vm() -> anyhow::Result<JavaVM> {
-        // Tauri's WryActivity registers the VM on load. Get it from the OS.
-        let vm = unsafe {
-            // jni::JavaVM::from_raw works because Tauri already called
-            // JavaVM::new() during JNI_OnLoad.
-            // We use the ndk crate's approach: get the VM pointer from the
-            // system via `android_sys::get_java_vm()`.
-            // Simpler: call libc dlsym to get the cached pointer.
-            get_jvm_from_activity()?
-        };
-        Ok(vm)
+    use jni::objects::{GlobalRef, JClass};
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::sync::Mutex;
+
+    /// JavaVM pointer captured from `JNI_OnLoad` when the native library is
+    /// loaded by the Android runtime.
+    static JAVA_VM: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    /// Global refs to WifiHelper class and the current Activity, captured from
+    /// a JNI call originated on the Java side (so the app class loader is valid).
+    static NATIVE_STATE: Mutex<Option<(GlobalRef, GlobalRef)>> = Mutex::new(None);
+
+    /// Called from the exported `JNI_OnLoad` in the desktop crate.
+    pub fn set_java_vm(vm: *mut c_void) {
+        JAVA_VM.store(vm, Ordering::SeqCst);
     }
 
-    /// Retrieve the JavaVM by calling through JNI's `GetCreatedJavaVMs`
-    /// which returns the VM that Tauri already created.
-    ///
-    /// Uses RTLD_DEFAULT to search all already-loaded libraries (libart.so
-    /// is already mapped by the system's zygote process — no need to dlopen).
-    unsafe fn get_jvm_from_activity() -> anyhow::Result<JavaVM> {
-        type GetCreatedJavaVMsFn = unsafe extern "C" fn(
-            *mut *mut jni::sys::JavaVM,
-            jni::sys::jsize,
-            *mut jni::sys::jsize,
-        ) -> jni::sys::jint;
-
-        let sym = libc::dlsym(
-            libc::RTLD_DEFAULT,
-            b"JNI_GetCreatedJavaVMs\0".as_ptr().cast(),
-        );
-        if sym.is_null() {
-            let err = std::ffi::CStr::from_ptr(libc::dlerror())
-                .to_string_lossy()
-                .into_owned();
-            anyhow::bail!("JNI_GetCreatedJavaVMs not found via RTLD_DEFAULT: {}", err);
+    /// Called by Kotlin `WifiHelper.registerNative(activity)` via JNI.
+    #[no_mangle]
+    pub extern "system" fn Java_com_openfing_desktop_WifiHelper_nativeInit(
+        mut env: jni::JNIEnv<'_>,
+        class: JClass<'_>,
+        activity: jni::objects::JObject<'_>,
+    ) {
+        let result = (|| -> jni::errors::Result<()> {
+            let class_ref = env.new_global_ref(&class)?;
+            let activity_ref = env.new_global_ref(&activity)?;
+            if let Ok(mut guard) = NATIVE_STATE.lock() {
+                *guard = Some((class_ref, activity_ref));
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = env.throw_new(
+                "java/lang/RuntimeException",
+                format!("nativeInit failed: {}", e),
+            );
         }
-        let get_created_vms: GetCreatedJavaVMsFn = std::mem::transmute(sym);
+    }
 
-        let mut vm_ptr: *mut jni::sys::JavaVM = std::ptr::null_mut();
-        let mut count: jni::sys::jsize = 0;
-        let status = get_created_vms(&mut vm_ptr, 1, &mut count);
-        if status != 0 || vm_ptr.is_null() {
-            anyhow::bail!("No JavaVM found (status={}, count={})", status, count);
+    fn get_java_vm() -> anyhow::Result<JavaVM> {
+        let ptr = JAVA_VM.load(Ordering::SeqCst);
+        if ptr.is_null() {
+            anyhow::bail!(
+                "JavaVM not initialized yet (JNI_OnLoad has not run); try again after the UI loads"
+            );
         }
-
-        Ok(JavaVM::from_raw(vm_ptr)
-            .map_err(|e| anyhow::anyhow!("JavaVM::from_raw failed: {}", e))?)
+        unsafe {
+            JavaVM::from_raw(ptr.cast())
+                .map_err(|e| anyhow::anyhow!("JavaVM::from_raw failed: {}", e))
+        }
     }
 
     /// Call Kotlin's WifiHelper.scan(context) and parse the JSON result.
@@ -105,28 +106,25 @@ mod android_wifi {
         let vm = get_java_vm()?;
         let mut env: AttachGuard = vm.attach_current_thread()?;
 
-        // Get the MainActivity instance: MainActivity.getInstance()
-        let activity_class = env.find_class("com/openfing/desktop/MainActivity")?;
-        let activity_obj = env
-            .call_static_method(
-                activity_class,
-                "getInstance",
-                "()Lcom/openfing/desktop/MainActivity;",
-                &[],
-            )?
-            .l()?;
-        if activity_obj.is_null() {
-            anyhow::bail!("WryActivity instance is null");
-        }
+        let (wifi_class, activity_ref) = {
+            let guard = NATIVE_STATE
+                .lock()
+                .map_err(|_| anyhow::anyhow!("WiFi native state lock poisoned"))?;
+            match guard.as_ref() {
+                Some((class, activity)) => (class.clone(), activity.clone()),
+                None => anyhow::bail!(
+                    "WiFi bridge not initialized yet; open the app UI first and try again"
+                ),
+            }
+        };
 
         // Call WifiHelper.scan(context) — context is the Activity (extends Context)
-        let wifi_class = env.find_class("com/openfing/desktop/WifiHelper")?;
         let result_obj = env
             .call_static_method(
-                wifi_class,
+                &wifi_class,
                 "scan",
                 "(Landroid/content/Context;)Ljava/lang/String;",
-                &[JValue::Object(&activity_obj)],
+                &[JValue::Object(activity_ref.as_obj())],
             )?
             .l()?;
 
@@ -160,6 +158,35 @@ mod android_wifi {
         }
         info!("Android WiFi scan found {} networks", networks.len());
         Ok(networks)
+    }
+
+    /// Call Kotlin's WifiHelper.connectedBssid(context) to get the current AP BSSID.
+    pub fn connected_bssid_android() -> anyhow::Result<String> {
+        let vm = get_java_vm()?;
+        let mut env: AttachGuard = vm.attach_current_thread()?;
+
+        let (wifi_class, activity_ref) = {
+            let guard = NATIVE_STATE
+                .lock()
+                .map_err(|_| anyhow::anyhow!("WiFi native state lock poisoned"))?;
+            match guard.as_ref() {
+                Some((class, activity)) => (class.clone(), activity.clone()),
+                None => return Ok(String::new()),
+            }
+        };
+
+        let result_obj = env
+            .call_static_method(
+                &wifi_class,
+                "connectedBssid",
+                "(Landroid/content/Context;)Ljava/lang/String;",
+                &[JValue::Object(activity_ref.as_obj())],
+            )?
+            .l()?;
+
+        let result_jstring = jni::objects::JString::from(result_obj);
+        let result_str: String = env.get_string(&result_jstring)?.into();
+        Ok(result_str.trim().to_string())
     }
 }
 
@@ -459,21 +486,88 @@ mod linux_wifi {
 
 // ──────────────────────── Public API ────────────────────────
 
-pub fn scan_wifi(interface: &str) -> anyhow::Result<Vec<WifiNetwork>> {
+/// Last successful WiFi scan, shared so the Security page can avoid blocking
+/// on the multi-second Android WiFi scan.
+static LAST_WIFI_SCAN: std::sync::Mutex<Option<(u64, Vec<WifiNetwork>)>> =
+    std::sync::Mutex::new(None);
+
+/// Return the cached WiFi scan if it is at most `max_age_secs` old.
+pub fn cached_wifi_networks(max_age_secs: u64) -> Option<Vec<WifiNetwork>> {
+    let guard = LAST_WIFI_SCAN.lock().ok()?;
+    let (ts, networks) = guard.as_ref()?;
+    if crate::utils::now_epoch().saturating_sub(*ts) <= max_age_secs {
+        Some(networks.clone())
+    } else {
+        None
+    }
+}
+
+/// Store the Android JavaVM pointer captured by `JNI_OnLoad`.
+#[cfg(target_os = "android")]
+pub fn set_android_java_vm(vm: *mut std::ffi::c_void) {
+    android_wifi::set_java_vm(vm);
+}
+
+/// Current WiFi access point BSSID, when available on the current platform.
+/// On Android this uses WifiManager's connection info (needs location permission);
+/// on Linux it uses `iw link` / `nmcli`.
+pub fn connected_ap_bssid() -> Option<String> {
     #[cfg(target_os = "android")]
     {
-        let _ = interface; // unused on Android
-        android_wifi::scan_wifi_android()
+        if let Ok(bssid) = android_wifi::connected_bssid_android() {
+            if !bssid.is_empty() {
+                return Some(bssid);
+            }
+        }
+        return cached_wifi_networks(600)
+            .and_then(|nets| nets.into_iter().find(|n| n.is_connected).map(|n| n.bssid))
+            .filter(|b| !b.is_empty());
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_os = "android")))]
     {
-        linux_wifi::scan_wifi_linux(interface)
+        let iface = linux_wifi::find_wifi_interface_linux()?;
+        let net = linux_wifi::get_connected_info_linux(&iface)?;
+        if net.bssid.is_empty() {
+            None
+        } else {
+            Some(net.bssid)
+        }
     }
     #[cfg(not(any(target_os = "android", target_os = "linux")))]
     {
+        None
+    }
+}
+
+/// Infer the connected AP/router vendor from its BSSID OUI. This is
+/// especially useful on Android where client MACs are hidden by SELinux.
+pub fn connected_ap_vendor() -> Option<String> {
+    let bssid = connected_ap_bssid()?;
+    let mac = crate::model::MacAddress::try_new(&bssid)?;
+    let oui = mac.oui()?;
+    crate::fingerprint::oui::lookup_vendor(oui)
+}
+
+pub fn scan_wifi(interface: &str) -> anyhow::Result<Vec<WifiNetwork>> {
+    #[cfg(target_os = "android")]
+    let result = {
+        let _ = interface; // unused on Android
+        android_wifi::scan_wifi_android()
+    };
+    #[cfg(target_os = "linux")]
+    let result = { linux_wifi::scan_wifi_linux(interface) };
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    let result = {
         let _ = interface;
         anyhow::bail!("WiFi scanning is only supported on Linux and Android")
+    };
+
+    if let Ok(ref networks) = result {
+        if let Ok(mut guard) = LAST_WIFI_SCAN.lock() {
+            *guard = Some((crate::utils::now_epoch(), networks.clone()));
+        }
     }
+    result
 }
 
 pub fn get_connected_info(interface: &str) -> Option<WifiNetwork> {

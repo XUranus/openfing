@@ -6,11 +6,11 @@ import type { Device, NetworkInterface } from "../types";
 function sendBrowserNotification(title: string, body: string) {
   if (typeof Notification === "undefined") return;
   if (Notification.permission === "granted") {
-    new Notification(title, { body, icon: "/vite.svg" });
+    new Notification(title, { body, icon: "/logo.svg" });
   } else if (Notification.permission !== "denied") {
     Notification.requestPermission().then((perm) => {
       if (perm === "granted") {
-        new Notification(title, { body, icon: "/vite.svg" });
+        new Notification(title, { body, icon: "/logo.svg" });
       }
     });
   }
@@ -101,7 +101,10 @@ export function ScanProvider({ children }: { children: ReactNode }) {
         setHasPermission(true);
         setNotifications((prev) => {
           const id = ++notifIdRef.current;
-          return [...prev, { id, type: "new_device", message: "Permissions granted! You can now scan the network.", timestamp: new Date() }];
+          const message = result.needs_restart
+            ? "Permissions granted! Restarting to apply..."
+            : "Permissions granted! You can now scan the network.";
+          return [...prev, { id, type: "new_device", message, timestamp: new Date() }];
         });
 
         // Load interfaces after permissions are granted
@@ -193,6 +196,13 @@ export function ScanProvider({ children }: { children: ReactNode }) {
       setScanMessage(null);
     }
   }, [selectedInterface]);
+
+  // Check permissions once when the app starts. Keeping this at provider level
+  // (instead of page level) prevents the banner from re-appearing every time
+  // the user switches tabs and returns to a scan page.
+  useEffect(() => {
+    void checkPermissions();
+  }, [checkPermissions]);
 
   // Auto-scan on startup when enabled in settings (run once)
   useEffect(() => {

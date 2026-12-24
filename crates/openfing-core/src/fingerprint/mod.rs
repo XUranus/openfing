@@ -94,6 +94,15 @@ pub fn identify_device(device: &mut Device) {
         }
     }
 
+    // Apple's lockdownd port is a strong vendor signal when MAC is unavailable
+    let has_apple_lockdown = device
+        .open_ports
+        .iter()
+        .any(|p| p.protocol == Protocol::TCP && p.state == PortState::Open && p.number == 62078);
+    if has_apple_lockdown && device.vendor.is_none() {
+        device.vendor = Some("Apple".into());
+    }
+
     // 9. Try open ports
     let port_dt = ports::classify_by_ports(&device.open_ports);
     if port_dt != DeviceType::Unknown {
@@ -180,6 +189,7 @@ pub fn identify_device(device: &mut Device) {
                 || v.contains("realme")
                 || v.contains("nothing")
                 || v.contains("honor")
+                || v.contains("zte")
             {
                 debug!(
                     "Device {} classified as Smartphone (vendor {} + no infra ports)",
@@ -273,7 +283,6 @@ fn classify_by_vendor(vendor: &str) -> DeviceType {
         || v.contains("nothing")
         || v.contains("honor")
         || v.contains("meizu")
-        || v.contains("zte")
     {
         return DeviceType::Smartphone;
     }
@@ -287,8 +296,9 @@ fn classify_by_vendor(vendor: &str) -> DeviceType {
     // Samsung — makes phones, tablets, TVs, printers, routers
     // Huawei — makes phones, routers, IoT
     // Sony — makes phones, TVs, gaming, audio
+    // ZTE — makes phones, routers/ONTs (ZXHN series), cameras
     // → ambiguous, return Unknown
-    if v.contains("samsung") || v.contains("huawei") || v.contains("sony") {
+    if v.contains("samsung") || v.contains("huawei") || v.contains("sony") || v.contains("zte") {
         return DeviceType::Unknown;
     }
 
@@ -392,6 +402,8 @@ fn classify_by_hostname(hostname: &str) -> DeviceType {
         || h.contains("orbi")
         || h.contains("velop")
         || h.contains("airt")
+        || h.contains("upnp igd")
+        || h.contains("internet gateway")
     {
         return DeviceType::Router;
     }
@@ -630,6 +642,9 @@ fn classify_by_model_name(model: &str) -> DeviceType {
         || m.contains("velop")
         || m.contains("access point")
         || m.contains("range extender")
+        || m.contains("zxhn")
+        || m.contains("igd")
+        || m.contains("internet gateway")
     {
         return DeviceType::Router;
     }
@@ -832,11 +847,279 @@ fn classify_by_snmp_descr(descr: &str) -> DeviceType {
     DeviceType::Unknown
 }
 
+/// Infer a canonical vendor name from a free-form text (hostname, model,
+/// HTTP title, UPnP manufacturer, SNMP sysDescr...). Useful on Android where
+/// the OS blocks access to the ARP cache, so MAC/OUI lookups often return none.
+pub fn infer_vendor_from_text(text: &str) -> Option<String> {
+    let t = text.to_lowercase();
+    let has_word = |word: &str| -> bool {
+        t.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|tok| tok == word)
+    };
+    if t.contains("epson") {
+        return Some("Epson".into());
+    }
+    if t.contains("canon") {
+        return Some("Canon".into());
+    }
+    if t.contains("brother") {
+        return Some("Brother".into());
+    }
+    if t.contains("laserjet")
+        || t.contains("officejet")
+        || t.contains("deskjet")
+        || has_word("hp")
+        || t.contains("hewlett")
+    {
+        return Some("HP".into());
+    }
+    if t.contains("tp-link")
+        || t.contains("tp link")
+        || t.contains("tplink")
+        || t.contains("tl-wdr")
+        || t.contains("tl-wr")
+        || t.contains("archer")
+        || t.contains("deco ")
+        || t.contains("omada")
+    {
+        return Some("TP-Link".into());
+    }
+    if t.contains("tenda") {
+        return Some("Tenda".into());
+    }
+    if t.contains("netgear") {
+        return Some("Netgear".into());
+    }
+    if t.contains("d-link") || t.contains("dlink") {
+        return Some("D-Link".into());
+    }
+    if t.contains("zte") {
+        return Some("ZTE".into());
+    }
+    if t.contains("huawei") {
+        return Some("Huawei".into());
+    }
+    if t.contains("xiaomi")
+        || t.contains("redmi")
+        || t.contains("poco")
+        || t.contains("mi box")
+        || t.contains("mi tv")
+        || t.contains("mi band")
+        || t.contains("mi pad")
+    {
+        return Some("Xiaomi".into());
+    }
+    if t.contains("samsung") || t.contains("galaxy") {
+        return Some("Samsung".into());
+    }
+    if t.contains("oppo") {
+        return Some("Oppo".into());
+    }
+    if t.contains("vivo") {
+        return Some("Vivo".into());
+    }
+    if t.contains("oneplus") {
+        return Some("OnePlus".into());
+    }
+    if t.contains("realme") {
+        return Some("Realme".into());
+    }
+    if t.contains("honor") {
+        return Some("Honor".into());
+    }
+    if t.contains("apple")
+        || t.contains("iphone")
+        || t.contains("ipad")
+        || t.contains("macbook")
+        || t.contains("imac")
+        || t.contains("mac mini")
+        || t.contains("appletv")
+        || t.contains("apple tv")
+        || t.contains("airplay")
+        || t.contains("airpods")
+        || t.contains("homepod")
+    {
+        return Some("Apple".into());
+    }
+    if t.contains("sony") || t.contains("playstation") {
+        return Some("Sony".into());
+    }
+    if t.contains("lg electronics") || has_word("lg") {
+        return Some("LG".into());
+    }
+    if t.contains("synology") || t.contains("diskstation") {
+        return Some("Synology".into());
+    }
+    if t.contains("qnap") {
+        return Some("QNAP".into());
+    }
+    if t.contains("mikrotik") || t.contains("routeros") {
+        return Some("MikroTik".into());
+    }
+    if t.contains("ubiquiti") || t.contains("unifi") {
+        return Some("Ubiquiti".into());
+    }
+    if t.contains("cisco") {
+        return Some("Cisco".into());
+    }
+    if t.contains("asus") {
+        return Some("Asus".into());
+    }
+    if t.contains("dahua") {
+        return Some("Dahua".into());
+    }
+    if t.contains("hikvision") {
+        return Some("Hikvision".into());
+    }
+    if t.contains("reolink") {
+        return Some("Reolink".into());
+    }
+    if t.contains("imou") {
+        return Some("Imou".into());
+    }
+    if t.contains("ezviz") {
+        return Some("EZVIZ".into());
+    }
+    if t.contains("imilab") || t.contains("chuangmi") || t.contains("创米") {
+        return Some("Imilab".into());
+    }
+    if t.contains("ugreen") {
+        return Some("UGREEN".into());
+    }
+    if t.contains("foxconn") || t.contains("cloud network technology") {
+        return Some("Foxconn".into());
+    }
+    if t.contains("china dragon") {
+        return Some("China Dragon".into());
+    }
+    if t.contains("amcrest") {
+        return Some("Amcrest".into());
+    }
+    if t.contains("arlo") {
+        return Some("Arlo".into());
+    }
+    if t.contains("wyze") {
+        return Some("Wyze".into());
+    }
+    if t.contains("roku") {
+        return Some("Roku".into());
+    }
+    if t.contains("google") || t.contains("chromecast") || t.contains("pixel") {
+        return Some("Google".into());
+    }
+    if t.contains("amazon")
+        || t.contains("echo dot")
+        || t.contains("echo show")
+        || t.contains("fire tv")
+    {
+        return Some("Amazon".into());
+    }
+    if t.contains("panasonic") {
+        return Some("Panasonic".into());
+    }
+    if t.contains("meizu") {
+        return Some("Meizu".into());
+    }
+    if t.contains("sonos") {
+        return Some("Sonos".into());
+    }
+    if t.contains("bose") {
+        return Some("Bose".into());
+    }
+    if t.contains("jbl") {
+        return Some("JBL".into());
+    }
+    if t.contains("nintendo") {
+        return Some("Nintendo".into());
+    }
+    if t.contains("raspberry") {
+        return Some("Raspberry Pi".into());
+    }
+    if t.contains("espressif") || t.contains("esp32") || t.contains("esp8266") {
+        return Some("Espressif".into());
+    }
+    if t.contains("philips") || t.contains("hue bridge") {
+        return Some("Philips".into());
+    }
+    if t.contains("tuya") {
+        return Some("Tuya".into());
+    }
+    if t.contains("shelly") {
+        return Some("Shelly".into());
+    }
+    if t.contains("intel") {
+        return Some("Intel".into());
+    }
+    if t.contains("dell") {
+        return Some("Dell".into());
+    }
+    if t.contains("lenovo") {
+        return Some("Lenovo".into());
+    }
+    if t.contains("acer") {
+        return Some("Acer".into());
+    }
+    if t.contains("msi") || t.contains("micro-star") {
+        return Some("MSI".into());
+    }
+    if t.contains("razer") {
+        return Some("Razer".into());
+    }
+    if t.contains("tesla") {
+        return Some("Tesla".into());
+    }
+    if t.contains("dji") {
+        return Some("DJI".into());
+    }
+    None
+}
+
+fn infer_vendor_for_device(device: &Device) -> Option<String> {
+    let candidates = [
+        device.hostname.as_deref(),
+        device.device_model.as_deref(),
+        device.http_title.as_deref(),
+        device.http_server.as_deref(),
+        device.upnp_friendly_name.as_deref(),
+        device.upnp_model_name.as_deref(),
+        device.upnp_device_type.as_deref(),
+        device.snmp_sys_descr.as_deref(),
+        device.netbios_name.as_deref(),
+    ];
+    for text in candidates.into_iter().flatten() {
+        if let Some(vendor) = infer_vendor_from_text(text) {
+            return Some(vendor);
+        }
+    }
+    None
+}
+
+/// Fill missing vendor fields from MAC OUI lookups or probe/hostname hints
+/// without changing device types.
+pub fn enrich_vendors(devices: &mut [Device]) {
+    for device in devices.iter_mut() {
+        if device.vendor.is_some() {
+            continue;
+        }
+        if let Some(mac) = &device.mac {
+            if let Some(oui) = mac.oui() {
+                if let Some(vendor) = oui::lookup_vendor(oui) {
+                    device.vendor = Some(vendor);
+                }
+            }
+        }
+        if device.vendor.is_none() {
+            device.vendor = infer_vendor_for_device(device);
+        }
+    }
+}
+
 /// Run fingerprinting on a list of devices
 pub fn fingerprint_all(devices: &mut [Device]) {
     for device in devices.iter_mut() {
         identify_device(device);
     }
+    enrich_vendors(devices);
 }
 
 #[cfg(test)]
@@ -932,6 +1215,68 @@ mod tests {
             DeviceType::Router,
             "Xiaomi gateway with port 80 should be Router"
         );
+    }
+
+    #[test]
+    fn test_zte_gateway_with_upnp_is_router() {
+        // ZTE ZXHN router: vendor ZTE must not force Smartphone classification.
+        let mut d = make_device(1);
+        d.vendor = Some("ZTE".to_string());
+        d.is_gateway = true;
+        d.upnp_device_type =
+            Some("urn:schemas-upnp-org:device:InternetGatewayDevice:1".to_string());
+        d.upnp_friendly_name = Some("UPNP IGD".to_string());
+        d.upnp_model_name = Some("ZXHN E1630".to_string());
+        d.device_model = Some("ZTE ZXHN E1630".to_string());
+        d.open_ports = vec![Port {
+            number: 80,
+            protocol: Protocol::TCP,
+            state: PortState::Open,
+            service: Some("http".to_string()),
+            banner: None,
+        }];
+        identify_device(&mut d);
+        assert_eq!(
+            d.device_type,
+            DeviceType::Router,
+            "ZTE gateway with UPnP IGD must be Router"
+        );
+    }
+
+    #[test]
+    fn test_zte_router_by_model_without_upnp_type() {
+        let mut d = make_device(1);
+        d.vendor = Some("ZTE".to_string());
+        d.is_gateway = true;
+        d.upnp_friendly_name = Some("UPNP IGD".to_string());
+        d.upnp_model_name = Some("ZXHN E1630".to_string());
+        d.device_model = Some("ZTE ZXHN E1630".to_string());
+        identify_device(&mut d);
+        assert_eq!(d.device_type, DeviceType::Router);
+    }
+
+    #[test]
+    fn test_zte_phone_no_infra_ports_is_smartphone() {
+        let mut d = make_device(53);
+        d.vendor = Some("ZTE".to_string());
+        d.os_guess = Some("Linux/macOS".to_string());
+        identify_device(&mut d);
+        assert_eq!(d.device_type, DeviceType::Smartphone);
+    }
+
+    #[test]
+    fn test_apple_lockdown_port_identifies_iphone() {
+        let mut d = make_device(50);
+        d.open_ports = vec![Port {
+            number: 62078,
+            protocol: Protocol::TCP,
+            state: PortState::Open,
+            service: Some("lockdownd".to_string()),
+            banner: None,
+        }];
+        identify_device(&mut d);
+        assert_eq!(d.device_type, DeviceType::Smartphone);
+        assert_eq!(d.vendor.as_deref(), Some("Apple"));
     }
 
     #[test]

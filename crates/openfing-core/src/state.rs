@@ -89,7 +89,8 @@ impl ScannerState {
         } else {
             match Database::open(std::path::Path::new(db_path)) {
                 Ok(db) => {
-                    let devices = db.get_all_devices().unwrap_or_default();
+                    let mut devices = db.get_all_devices().unwrap_or_default();
+                    crate::fingerprint::enrich_vendors(&mut devices);
                     tracing::info!("Loaded {} devices from database", devices.len());
                     (Some(db), devices)
                 }
@@ -170,6 +171,13 @@ pub fn merge_device(old: &Device, mut new: Device) -> Device {
     }
     if new.vendor.is_none() {
         new.vendor = old.vendor.clone();
+    }
+    if new.vendor.is_none() {
+        if let Some(mac) = &new.mac {
+            if let Some(oui) = mac.oui() {
+                new.vendor = crate::fingerprint::oui::lookup_vendor(oui);
+            }
+        }
     }
     if new.device_type == DeviceType::Unknown {
         new.device_type = old.device_type.clone();
@@ -415,6 +423,23 @@ async fn scan_network_impl(
         }
     };
 
+    // On Android we cannot read the client ARP table, but the connected WiFi
+    // AP's BSSID still lets us identify the gateway/router vendor.
+    if let Some(gateway_ip) = interface.gateway {
+        if let Some(vendor) = crate::network::wifi::connected_ap_vendor() {
+            if let Some(gateway) = found.iter_mut().find(|d| d.ip == gateway_ip) {
+                if gateway.vendor.is_none() {
+                    tracing::debug!(
+                        "Inferred gateway {} vendor from connected AP BSSID: {}",
+                        gateway_ip,
+                        vendor
+                    );
+                    gateway.vendor = Some(vendor);
+                }
+            }
+        }
+    }
+
     set_progress(
         state,
         "fingerprint",
@@ -490,7 +515,13 @@ pub async fn scan_host_inner(
         .parse()
         .map_err(|e: std::net::AddrParseError| e.to_string())?;
     let mut device = scanner.scan_host(ip).await.map_err(|e| e.to_string())?;
+    if device.is_gateway && device.vendor.is_none() {
+        if let Some(vendor) = crate::network::wifi::connected_ap_vendor() {
+            device.vendor = Some(vendor);
+        }
+    }
     crate::fingerprint::identify_device(&mut device);
+    crate::fingerprint::enrich_vendors(std::slice::from_mut(&mut device));
 
     // Merge with the previous record so scanning a host never wipes
     // MAC/vendor/custom fields or resets first_seen.

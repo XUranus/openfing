@@ -8,6 +8,9 @@ const zhCN: Record<TranslationKey, string> = {
   "common.loading": "加载中...",
   "common.error": "错误",
   "common.refresh": "刷新",
+  "common.pullToRefresh": "下拉刷新",
+  "common.releaseToRefresh": "松开刷新",
+  "common.refreshing": "刷新中...",
   "common.back": "返回",
   "common.retry": "重试",
   "common.scan": "扫描",
@@ -60,6 +63,7 @@ const zhCN: Record<TranslationKey, string> = {
   // 表头
   "table.ipAddress": "IP地址",
   "table.hostname": "主机名",
+  "table.hostOrIp": "主机名 / IP",
   "table.macAddress": "MAC地址",
   "table.vendor": "厂商",
   "table.type": "类型",
@@ -91,6 +95,7 @@ const zhCN: Record<TranslationKey, string> = {
   "devices.unblock": "解除屏蔽",
   "devices.blockConfirm": "确定要屏蔽 {{name}} ({{ip}}) 吗？",
   "devices.exportCsv": "导出CSV",
+  "devices.filtersExport": "筛选与导出",
   "devices.exportJson": "导出JSON",
 
   // 设备详情

@@ -1,10 +1,11 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Network } from "lucide-react";
 import { useScan } from "../context/ScanContext";
 import type { Device } from "../types";
 import { useTranslation } from "../i18n";
 import { DeviceTypeIcon } from "../components/icons";
+import { isAndroid } from "../utils/platform";
 
 const TYPE_COLORS: Record<string, string> = {
   Router: "#f59e0b",
@@ -28,35 +29,45 @@ interface LayoutNode {
   y: number;
 }
 
-function buildLayout(devices: Device[]): { nodes: LayoutNode[]; gateway: Device | null; rows: number } {
+function buildLayout(
+  devices: Device[],
+  width: number,
+  compact: boolean,
+): { nodes: LayoutNode[]; gateway: Device | null; rows: number; svgHeight: number } {
   const gateway = devices.find((d) => d.is_gateway) || null;
   const others = devices.filter((d) => !d.is_gateway);
 
-  const width = 800;
+  const nodeRadius = compact ? 34 : 24;
+  // Phones get tighter columns so 3 nodes fit across; tablets/foldables expand.
+  const spacingX = compact ? (width < 440 ? 100 : 122) : 120;
+  const spacingY = compact ? 126 : 100;
+  const topPadding = compact ? 48 : 50;
+  const usableWidth = Math.max(compact ? 240 : 480, width);
+  const cols = Math.max(1, Math.floor(usableWidth / spacingX));
   const nodes: LayoutNode[] = [];
 
-  // Gateway at top center
   if (gateway) {
-    nodes.push({ device: gateway, x: width / 2, y: 50 });
+    nodes.push({ device: gateway, x: width / 2, y: topPadding });
   }
 
-  // Other devices in a grid below
-  const cols = Math.max(1, Math.ceil(Math.sqrt(others.length)));
-  const startX = width / 2 - ((cols - 1) * 120) / 2;
-  const startY = gateway ? 180 : 50;
+  const startY = gateway ? topPadding + spacingY : topPadding;
+  const visibleCols = Math.min(cols, Math.max(1, others.length));
+  const startX = width / 2 - ((visibleCols - 1) * spacingX) / 2;
 
   others.forEach((d, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
     nodes.push({
       device: d,
-      x: startX + col * 120,
-      y: startY + row * 100,
+      x: startX + col * spacingX,
+      y: startY + row * spacingY,
     });
   });
 
-  const rows = Math.ceil(others.length / cols);
-  return { nodes, gateway, rows };
+  const rows = others.length > 0 ? Math.ceil(others.length / cols) : 0;
+  const bottom = others.length > 0 ? startY + (rows - 1) * spacingY : topPadding;
+  const svgHeight = Math.max(compact ? 320 : 400, bottom + nodeRadius + (compact ? 56 : 50));
+  return { nodes, gateway, rows, svgHeight };
 }
 
 export default function Topology() {
@@ -64,11 +75,37 @@ export default function Topology() {
   const { devices } = useScan();
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [layoutWidth, setLayoutWidth] = useState(800);
 
-  const { nodes, gateway, rows } = useMemo(() => buildLayout(devices), [devices]);
-  const gatewayOffset = gateway ? 180 : 50;
-  const svgHeight = Math.max(400, gatewayOffset + rows * 100 + 60);
+  const compact = isAndroid;
+  const nodeRadius = compact ? 34 : 24;
+  const iconSize = compact ? 40 : 20;
+  const labelChars = compact ? 15 : 18;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      // Container has 18px horizontal padding on each side.
+      const width = Math.max(260, el.clientWidth - 38);
+      setLayoutWidth(width);
+    };
+    update();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(update);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [devices.length > 0]);
+
+  const { nodes, gateway, svgHeight } = useMemo(
+    () => buildLayout(devices, layoutWidth, compact),
+    [devices, layoutWidth, compact],
+  );
 
   // Pre-compute gateway node position for line drawing
   const gwNode = gateway ? nodes.find((nd) => nd.device.ip === gateway.ip) : null;
@@ -89,12 +126,12 @@ export default function Topology() {
           <p className="text-secondary">{t("topology.noDevicesHint")}</p>
         </div>
       ) : (
-        <div className="topology-container">
+        <div className="topology-container" ref={containerRef}>
           <svg
             ref={svgRef}
             width="100%"
             height={svgHeight}
-            viewBox={`0 0 800 ${svgHeight}`}
+            viewBox={`0 0 ${layoutWidth} ${svgHeight}`}
             className="topology-svg"
           >
             {/* Lines from gateway to each device */}
@@ -105,9 +142,9 @@ export default function Topology() {
                   <line
                     key={`line-${nd.device.ip}`}
                     x1={gwNode.x}
-                    y1={gwNode.y + 24}
+                    y1={gwNode.y + nodeRadius}
                     x2={nd.x}
-                    y2={nd.y - 24}
+                    y2={nd.y - nodeRadius}
                     stroke="var(--border)"
                     strokeWidth={1.5}
                     strokeDasharray={nd.device.status !== "online" ? "4,4" : "none"}
@@ -135,12 +172,12 @@ export default function Topology() {
                 >
                   {/* Glow effect on hover */}
                   {isHovered && (
-                    <circle r={32} fill={color} opacity={0.15} />
+                    <circle r={nodeRadius + 8} fill={color} opacity={0.15} />
                   )}
 
                   {/* Node circle */}
                   <circle
-                    r={24}
+                    r={nodeRadius}
                     fill={isOnline ? color : "var(--bg-tertiary)"}
                     stroke={color}
                     strokeWidth={2}
@@ -149,30 +186,33 @@ export default function Topology() {
 
                   {/* Flat icon (theme-aware, no emoji) */}
                   <g
-                    transform="translate(-10, -10)"
+                    transform={`translate(${-iconSize / 2}, ${-iconSize / 2})`}
                     className="topology-node-icon"
                     style={{ color: isOnline ? "#ffffff" : "var(--text-secondary)" }}
                   >
-                    <DeviceTypeIcon type={nd.device.device_type} size={20} />
+                    <DeviceTypeIcon type={nd.device.device_type} size={iconSize} />
                   </g>
 
                   {/* Label */}
                   <text
-                    y={38}
+                    y={nodeRadius + 16}
                     textAnchor="middle"
                     fontSize={11}
                     fill="var(--text-primary)"
                     style={{ pointerEvents: "none" }}
                   >
-                    {nd.device.hostname || nd.device.ip}
+                    {(() => {
+                      const raw = nd.device.hostname || nd.device.ip;
+                      return raw.length > labelChars ? `${raw.slice(0, labelChars - 1)}…` : raw;
+                    })()}
                   </text>
 
                   {/* IP below hostname */}
                   {nd.device.hostname && (
                     <text
-                      y={52}
+                      y={nodeRadius + 30}
                       textAnchor="middle"
-                      fontSize={9}
+                      fontSize={compact ? 10 : 9}
                       fill="var(--text-secondary)"
                       style={{ pointerEvents: "none" }}
                     >
@@ -182,12 +222,12 @@ export default function Topology() {
 
                   {/* Gateway badge (top-right) */}
                   {showGw && (
-                    <g transform="translate(18, -18)">
-                      <circle r={8} fill="#f59e0b" />
+                    <g transform={`translate(${nodeRadius - 4}, ${-nodeRadius + 4})`}>
+                      <circle r={compact ? 11 : 8} fill="#f59e0b" />
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={8}
+                        fontSize={compact ? 8 : 8}
                         fill="#000"
                         fontWeight="bold"
                         style={{ pointerEvents: "none" }}
@@ -199,12 +239,18 @@ export default function Topology() {
 
                   {/* Offline indicator (top-left, avoids overlap with GW) */}
                   {showOff && (
-                    <g transform={showGw ? "translate(-18, -18)" : "translate(18, -18)"}>
-                      <circle r={8} fill="var(--danger)" />
+                    <g
+                      transform={
+                        showGw
+                          ? `translate(${-nodeRadius + 4}, ${-nodeRadius + 4})`
+                          : `translate(${nodeRadius - 4}, ${-nodeRadius + 4})`
+                      }
+                    >
+                      <circle r={compact ? 11 : 8} fill="var(--danger)" />
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={7}
+                        fontSize={compact ? 8 : 7}
                         fill="#fff"
                         style={{ pointerEvents: "none" }}
                       >

@@ -5,6 +5,8 @@ import { History as HistoryIcon, RefreshCw, Monitor, Timer, Hash } from "lucide-
 import GlassTable from "../components/GlassTable";
 import type { Column } from "../components/GlassTable";
 import { useTranslation } from "../i18n";
+import PullToRefresh from "../components/PullToRefresh";
+import { isAndroid } from "../utils/platform";
 
 interface ScanHistoryEntry {
   id: number;
@@ -47,14 +49,17 @@ export default function ScanHistory() {
   const maxDevices = Math.max(...entries.map((e) => e.device_count), 1);
 
   return (
+    <PullToRefresh onRefresh={loadHistory}>
     <div className="page">
       <div className="page-header">
         <h2>
           <HistoryIcon size={18} /> {t("history.title")}
         </h2>
-        <button className="btn btn-secondary" onClick={loadHistory} disabled={loading}>
-          <RefreshCw size={16} className={loading ? "spin" : ""} />
-        </button>
+        {!isAndroid && (
+          <button className="btn btn-secondary" onClick={loadHistory} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "spin" : ""} />
+          </button>
+        )}
       </div>
 
       {entries.length === 0 && !loading && (
@@ -134,5 +139,6 @@ export default function ScanHistory() {
         </>
       )}
     </div>
+    </PullToRefresh>
   );
 }

@@ -1,38 +1,15 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useScan } from "../context/ScanContext";
-import { Search, Monitor, AlertCircle, Download } from "lucide-react";
-import { DeviceTypeIcon, VendorLogo, OsIcon } from "../components/icons";
+import { Search, Monitor, AlertCircle, Download, SlidersHorizontal, ChevronDown } from "lucide-react";
 import type { Device } from "../types";
-import StatusPulse from "../components/StatusPulse";
 import GlassTable from "../components/GlassTable";
-import type { Column } from "../components/GlassTable";
-import { useTranslation, type TranslationKey } from "../i18n";
-
-const DEVICE_TYPE_KEYS: Record<string, TranslationKey> = {
-  router: "deviceType.router",
-  desktop: "deviceType.desktop",
-  laptop: "deviceType.laptop",
-  smartphone: "deviceType.smartphone",
-  tablet: "deviceType.tablet",
-  smarttv: "deviceType.smartTV",
-  smart_tv: "deviceType.smartTV",
-  "smart tv": "deviceType.smartTV",
-  printer: "deviceType.printer",
-  iot: "deviceType.iot",
-  camera: "deviceType.camera",
-  gameconsole: "deviceType.gameConsole",
-  game_console: "deviceType.gameConsole",
-  "game console": "deviceType.gameConsole",
-  server: "deviceType.server",
-  networkdevice: "deviceType.networkDevice",
-  network_device: "deviceType.networkDevice",
-  "network device": "deviceType.networkDevice",
-  wearable: "deviceType.wearable",
-  speaker: "deviceType.speaker",
-  nas: "deviceType.nas",
-  unknown: "deviceType.unknown",
-};
+import { useTranslation } from "../i18n";
+import { isAndroid } from "../utils/platform";
+import AdaptiveSelect from "../components/AdaptiveSelect";
+import PullToRefresh from "../components/PullToRefresh";
+import { useDeviceColumns, getDeviceTypeLabel } from "../components/deviceColumns";
+import ElevationBanner from "../components/ElevationBanner";
 
 function csvEscape(value: string): string {
   if (value.includes(",") || value.includes('"') || value.includes("\n")) {
@@ -69,14 +46,13 @@ function downloadFile(content: string, filename: string, mimeType: string) {
 export default function Devices() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { devices, scanning, error, startScan, clearError } = useScan();
+  const { devices, scanning, error, startScan, clearError, selectedInterface } = useScan();
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [showMobileTools, setShowMobileTools] = useState(false);
 
-  const typeLabel = (type: string): string => {
-    const key = DEVICE_TYPE_KEYS[type.toLowerCase()];
-    return key ? t(key) : type;
-  };
+  const typeLabel = (type: string): string => getDeviceTypeLabel(type, t);
+  const columns = useDeviceColumns(isAndroid, selectedInterface?.netmask);
 
   // Derive unique device types from current device list
   const deviceTypes = useMemo(() => {
@@ -98,107 +74,104 @@ export default function Devices() {
     );
   }), [devices, searchQuery, typeFilter]);
 
-  const columns: Column<Device>[] = [
-    {
-      key: "icon", header: "", width: 58, priority: 1,
-      render: (d) => (
-        <div className="device-type-cell" title={typeLabel(d.device_type)}>
-          <span className="device-icon-sm">
-            <DeviceTypeIcon type={d.device_type} size={20} />
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: "name", header: t("table.hostname"), priority: 1,
-      render: (d) => (
-        <div className="device-name-cell">
-          <StatusPulse online={d.status === "online"} />
-          <span>{d.custom_name || d.device_model || d.hostname || "—"}</span>
-          {d.is_gateway && <span className="badge gateway">{t("devices.gateway")}</span>}
-        </div>
-      ),
-    },
-    { key: "ip", header: t("table.ipAddress"), width: 130, priority: 1, render: (d) => <span className="mono">{d.ip}</span> },
-    { key: "mac", header: t("table.macAddress"), width: 150, priority: 3, render: (d) => <span className="mono">{d.mac || "—"}</span> },
-    {
-      key: "vendor", header: t("table.vendor"), width: 156, priority: 2,
-      render: (d) => (
-        <div className="vendor-cell">
-          {d.vendor && (
-            <span className="logo-tile vendor-tile">
-              <VendorLogo vendor={d.vendor} size={20} />
-            </span>
-          )}
-          <span className="vendor-name">{d.vendor || "—"}</span>
-        </div>
-      ),
-    },
-    {
-      key: "os", header: "OS", width: 126, priority: 3,
-      render: (d) => (
-        <div className="os-cell">
-          {d.os_guess && (
-            <span className="logo-tile os-tile">
-              <OsIcon os={d.os_guess} size={20} />
-            </span>
-          )}
-          <span className="os-name">{d.os_guess || "—"}</span>
-        </div>
-      ),
-    },
-    {
-      key: "status", header: t("table.status"), width: 76, priority: 1,
-      render: (d) => (
-        <span
-          className="status-dot"
-          style={{ background: d.status === "online" ? "var(--success)" : "var(--text-muted)" }}
-          title={d.status}
-        />
-      ),
-    },
-  ];
-
   return (
+    <PullToRefresh onRefresh={() => (scanning ? Promise.resolve() : startScan())}>
     <div className="devices-page">
-      <header className="page-header">
+      <header className="page-header devices-header">
         <h2>{t("devices.title", { count: devices.length })}</h2>
-        <div className="header-actions">
-          <div className="search-box">
-            <Search size={14} />
-            <input
-              type="text"
-              placeholder={t("devices.search")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          {deviceTypes.length > 1 && (
-            <select
-              className="header-select"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              aria-label={t("table.type")}
-            >
-              <option value="all">{t("common.all")}</option>
-              {deviceTypes.map(dt => <option key={dt} value={dt}>{typeLabel(dt)}</option>)}
-            </select>
-          )}
-          <button className="btn btn-primary" onClick={startScan} disabled={scanning}>
-            {scanning ? t("devices.scanning") : t("common.scan")}
-          </button>
-          {devices.length > 0 && (
-            <div className="export-buttons">
-              <button className="btn btn-secondary" onClick={() => exportCSV(devices)} title={t("devices.exportCsv")}>
-                <Download size={13} /> CSV
+        {isAndroid ? (
+          <div className="devices-mobile-toolbar">
+            <div className="search-box devices-mobile-search">
+              <Search size={15} />
+              <input
+                type="text"
+                placeholder={t("devices.search")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <div className="devices-mobile-actions">
+              <button className="btn btn-primary devices-mobile-scan" onClick={startScan} disabled={scanning}>
+                {scanning ? t("devices.scanning") : t("common.scan")}
               </button>
-              <button className="btn btn-secondary" onClick={() => exportJSON(devices)} title={t("devices.exportJson")}>
-                <Download size={13} /> JSON
+              <button
+                className={`btn btn-secondary devices-mobile-toggle ${showMobileTools ? "active" : ""}`}
+                onClick={() => setShowMobileTools((v) => !v)}
+                aria-expanded={showMobileTools}
+              >
+                <SlidersHorizontal size={15} />
+                {t("devices.filtersExport")}
+                <ChevronDown size={15} className={showMobileTools ? "chevron-up" : ""} />
               </button>
             </div>
-          )}
-        </div>
+            {showMobileTools && (
+              <div className="devices-mobile-panel">
+                {deviceTypes.length > 1 && (
+                  <AdaptiveSelect
+                    className="header-select devices-mobile-filter"
+                    value={typeFilter}
+                    onChange={setTypeFilter}
+                    ariaLabel={t("table.type")}
+                    options={[
+                      { value: "all", label: t("common.all") },
+                      ...deviceTypes.map(dt => ({ value: dt, label: typeLabel(dt) })),
+                    ]}
+                  />
+                )}
+                {devices.length > 0 && (
+                  <div className="export-buttons devices-mobile-export">
+                    <button className="btn btn-secondary" onClick={() => exportCSV(devices)} title={t("devices.exportCsv")}>
+                      <Download size={13} /> CSV
+                    </button>
+                    <button className="btn btn-secondary" onClick={() => exportJSON(devices)} title={t("devices.exportJson")}>
+                      <Download size={13} /> JSON
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="header-actions">
+            <div className="search-box">
+              <Search size={14} />
+              <input
+                type="text"
+                placeholder={t("devices.search")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            {deviceTypes.length > 1 && (
+              <AdaptiveSelect
+                className="header-select"
+                value={typeFilter}
+                onChange={setTypeFilter}
+                ariaLabel={t("table.type")}
+                options={[
+                  { value: "all", label: t("common.all") },
+                  ...deviceTypes.map(dt => ({ value: dt, label: typeLabel(dt) })),
+                ]}
+              />
+            )}
+            <button className="btn btn-primary" onClick={startScan} disabled={scanning}>
+              {scanning ? t("devices.scanning") : t("common.scan")}
+            </button>
+            {devices.length > 0 && (
+              <div className="export-buttons">
+                <button className="btn btn-secondary" onClick={() => exportCSV(devices)} title={t("devices.exportCsv")}>
+                  <Download size={13} /> CSV
+                </button>
+                <button className="btn btn-secondary" onClick={() => exportJSON(devices)} title={t("devices.exportJson")}>
+                  <Download size={13} /> JSON
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </header>
+
+      <ElevationBanner />
 
       {error && (
         <div className="error-banner">
@@ -215,13 +188,15 @@ export default function Devices() {
         </div>
       ) : (
         <GlassTable
-          className="devices-table"
+          className={`devices-table ${isAndroid ? "android-devices-table" : ""}`}
           columns={columns}
           data={filteredDevices}
           rowKey={(d) => d.ip}
           onRowClick={(d) => navigate(`/devices/${d.ip}`)}
+          rowClassName={(d) => (d.status === "online" ? undefined : "device-row-offline")}
         />
       )}
     </div>
+    </PullToRefresh>
   );
 }

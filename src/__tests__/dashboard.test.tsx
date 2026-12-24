@@ -154,14 +154,17 @@ describe('Dashboard', () => {
       expect(screen.getByText('IP Address')).toBeTruthy();
       expect(screen.getByText('Hostname')).toBeTruthy();
       expect(screen.getByText('Vendor')).toBeTruthy();
-      expect(screen.getByText('Status')).toBeTruthy();
+      expect(screen.getByText('OS')).toBeTruthy();
     });
 
     // Should show device IPs
     await waitFor(() => {
-      expect(screen.getByText('192.168.1.100')).toBeTruthy();
-      expect(screen.getByText('192.168.1.1')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.100')).toBeTruthy();
+      expect(screen.getByTitle('192.168.1.1')).toBeTruthy();
     });
+
+    // Offline rows use the same dimmed style as the Devices page
+    expect(screen.getByText('old-phone').closest('tr')).toHaveClass('device-row-offline');
   });
 
   it('shows "Last scan" time after scan', async () => {

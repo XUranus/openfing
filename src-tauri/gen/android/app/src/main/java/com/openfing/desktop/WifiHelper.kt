@@ -23,6 +23,47 @@ import java.util.concurrent.TimeUnit
 object WifiHelper {
 
     @JvmStatic
+    fun registerNative(activity: android.app.Activity) {
+        nativeInit(activity)
+    }
+
+    @JvmStatic
+    external fun nativeInit(activity: android.app.Activity)
+
+    /**
+     * Return the current WiFi access point BSSID (for gateway vendor OUI lookup).
+     * Does not trigger a scan; returns an empty string when permission is missing.
+     */
+    @JvmStatic
+    fun connectedBssid(context: Context): String {
+        val hasFineLocation = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarseLocation = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFineLocation && !hasCoarseLocation) return ""
+
+        val wifiManager = context.applicationContext
+            .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            ?: return ""
+        return try {
+            @Suppress("DEPRECATION")
+            val bssid = wifiManager.connectionInfo?.bssid ?: return ""
+            when {
+                bssid.isBlank() -> ""
+                bssid == "02:00:00:00:00:00" -> ""
+                bssid == "00:00:00:00:00:00" -> ""
+                else -> bssid
+            }
+        } catch (_: SecurityException) {
+            ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @JvmStatic
     fun scan(context: Context): String {
         val wifiManager = context.applicationContext
             .getSystemService(Context.WIFI_SERVICE) as? WifiManager

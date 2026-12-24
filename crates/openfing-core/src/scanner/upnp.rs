@@ -125,6 +125,8 @@ pub fn classify_upnp_names(
         || combined.contains("gateway")
         || combined.contains("modem")
         || combined.contains("access point")
+        || combined.contains("igd")
+        || combined.contains("zxhn")
     {
         return Some(DeviceType::Router);
     }
