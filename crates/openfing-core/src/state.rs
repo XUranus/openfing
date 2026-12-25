@@ -209,6 +209,15 @@ pub fn merge_device(old: &Device, mut new: Device) -> Device {
     if new.device_model.is_none() {
         new.device_model = old.device_model.clone();
     }
+    if !new.is_openfing_agent && old.is_openfing_agent {
+        new.is_openfing_agent = true;
+    }
+    if new.agent_id.is_none() {
+        new.agent_id = old.agent_id.clone();
+    }
+    if new.agent_version.is_none() {
+        new.agent_version = old.agent_version.clone();
+    }
     if new.open_ports.is_empty() && new.status == DeviceStatus::Offline {
         new.open_ports = old.open_ports.clone();
         new.services = old.services.clone();

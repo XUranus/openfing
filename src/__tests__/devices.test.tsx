@@ -100,6 +100,34 @@ describe('Devices', () => {
     });
   });
 
+  it('marks devices running OpenFing Agent', async () => {
+    const agentDevice = [
+      {
+        ...mockDevice,
+        ip: "192.168.1.50",
+        hostname: "agent-box",
+        is_openfing_agent: true,
+        agent_id: "agent-12345678",
+        agent_version: "0.1.0",
+      },
+    ];
+    renderWithProviders(<DevicesWithInit />, {
+      overrides: {
+        scan_network: () => agentDevice,
+      },
+    });
+
+    const user = (await import('@testing-library/user-event')).default.setup();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Scan/i })).not.toBeDisabled();
+    });
+    await user.click(screen.getByRole("button", { name: /Scan/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("OpenFing Agent")).toBeTruthy();
+    });
+  });
+
   it('search filter works by IP, hostname, vendor', async () => {
     renderWithProviders(<DevicesWithInit />, {
       overrides: {

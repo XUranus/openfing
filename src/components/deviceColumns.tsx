@@ -80,6 +80,14 @@ export function useDeviceColumns(isAndroid: boolean, netmask?: string | null): C
                   />
                 )}
               </div>
+              {d.is_openfing_agent && (
+                <span
+                  className="badge agent"
+                  title={d.agent_id ? `OpenFing Agent · ${d.agent_id}` : undefined}
+                >
+                  {t("devices.openfingAgent")}
+                </span>
+              )}
               {d.is_gateway && <span className="badge gateway">{t("devices.gateway")}</span>}
             </div>
           );
@@ -121,6 +129,14 @@ export function useDeviceColumns(isAndroid: boolean, netmask?: string | null): C
               <span className="mono device-name-mac" title={d.mac}>{d.mac}</span>
             ) : (
               <span className="cell-empty">—</span>
+            )}
+            {d.is_openfing_agent && (
+              <span
+                className="badge agent"
+                title={d.agent_id ? `OpenFing Agent · ${d.agent_id}` : undefined}
+              >
+                {t("devices.openfingAgent")}
+              </span>
             )}
             {d.is_gateway && <span className="badge gateway">{t("devices.gateway")}</span>}
           </div>

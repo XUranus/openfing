@@ -53,6 +53,9 @@ export interface Device {
   rtt_ms: number | null;
   is_gateway: boolean;
   is_local: boolean;
+  is_openfing_agent?: boolean;
+  agent_id?: string | null;
+  agent_version?: string | null;
   device_model: string | null;
   netbios_name?: string | null;
   snmp_sys_descr?: string | null;

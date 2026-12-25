@@ -12,7 +12,7 @@ use tracing::{debug, info, warn};
 const ARP_TIMEOUT_MS: u64 = 4000;
 
 /// Common TCP ports used for host-alive probing (no raw sockets needed).
-const PROBE_PORTS: &[u16] = &[80, 443, 22, 445, 5353, 8080, 8443, 62078];
+const PROBE_PORTS: &[u16] = &[80, 443, 22, 445, 5353, 8080, 8443, 62078, 9821];
 
 /// Validate an IPv4 interface and return (network address, prefix length, host count).
 fn subnet_info(iface: &NetworkInterface) -> Result<(Ipv4Addr, u32, u32)> {

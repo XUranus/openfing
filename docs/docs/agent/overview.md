@@ -43,6 +43,7 @@ import Mermaid from '@site/src/components/Mermaid';
 - **Single static-style Rust binary** (`openfing-agent`), no Node/Python runtime required
 - **Deployment ready**: systemd unit, Dockerfile, multi-arch container workflow, Docker Compose example
 - **Optional Hub sync**: enroll with an OpenFing Hub for multi-site aggregation and remote scan/block/unblock commands — see [Hub and Remote Control](./hub.md)
+- **LAN discovery & assisted scanning**: mDNS advertisement and public identity let OpenFing desktop/Android recognize agent hosts and merge their raw ARP/OUI observations into rootless scans
 
 ## Install
 
@@ -106,6 +107,7 @@ The embedded dashboard is served at `/` (and `/status`). API routes live under `
 
 | Method | Path | Description |
 |--------|------|-------------|
+| GET | `/.well-known/openfing-agent` | Public agent identity document (no auth) |
 | GET | `/api/v1/health` | `{"status":"ok"}` |
 | GET | `/api/v1/info` | Agent id, version, uptime, scan interval, progress, DB status |
 | GET | `/api/v1/interfaces` | Available network interfaces |
@@ -121,6 +123,44 @@ If `api_key` is configured, every `/api/v1/*` request must include `X-API-Key`. 
 :::warning
 Binding the API to `0.0.0.0` exposes network data and scan triggering to anyone who can reach the port. Set `api_key` (`--api-key` / `OPENFING_AGENT_API_KEY`) and firewall the port when running on LAN or Docker.
 :::
+
+## Discovery and Agent-Assisted Scanning
+
+The agent advertises itself on the LAN and exposes a minimal public identity document so OpenFing clients (including the Android app) can recognize and cooperate with it:
+
+- **mDNS**: service type `_openfing-agent._tcp.local.` with TXT records `agent_id`, `version`, `name`, `platform`, `interface`, `api_port`, `path`.
+- **HTTP identity**: `GET /.well-known/openfing-agent` (public, no API key) returns:
+
+```json
+{
+  "app": "openfing-agent",
+  "name": "OpenFing Agent",
+  "version": "0.1.0",
+  "agent_id": "e896277f95f36e1c",
+  "platform": "linux-aarch64",
+  "interface": "wlan1",
+  "api_port": 9821,
+  "api_key_required": false
+}
+```
+
+Scanners probe port `9821` (including the rootless TCP discovery probe list) plus mDNS-advertised endpoints. Matching devices are persisted with `is_openfing_agent = true`, `agent_id`, and `agent_version`, and shown with an **OpenFing Agent** badge in device lists and device details.
+
+When the agent's REST API is readable (bind reachable and no `api_key`, or the client is otherwise authorized), scanners also fetch `GET /api/v1/devices` and merge the agent's raw-ARP/OUI observations into their scan result:
+
+- Real (non-randomized) MAC address, vendor and hostname
+- Device type, model, mDNS/UPnP/HTTP/TLS metadata
+- Open ports/services union
+- Additional online devices in the same subnet that a rootless scan may have missed
+
+This is especially useful on Android, where rootless scans cannot read the ARP table. Run the agent on a trusted LAN host with the API bound to `0.0.0.0` to let Android benefit from enrichment:
+
+```bash
+openfing-agent --config-dir /var/lib/openfing-agent --interface eth0 \
+  --api-bind 0.0.0.0 --api-port 9821
+```
+
+If `api_key` is set, the identity endpoint still works (so the host is marked), but `/api/v1/devices` requires `X-API-Key`; scanners skip the enrichment gracefully. The public identity document contains no device data, credentials or scan results.
 
 ## Docker
 

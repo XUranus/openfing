@@ -321,6 +321,24 @@ export default function DeviceDetail() {
             </dd>
             <dt>{t("deviceDetail.gateway")}</dt>
             <dd>{device.is_gateway ? t("common.yes") : t("common.no")}</dd>
+            {device.is_openfing_agent && (
+              <>
+                <dt>{t("deviceDetail.openfingAgent")}</dt>
+                <dd><span className="badge agent">{t("devices.openfingAgent")}</span></dd>
+              </>
+            )}
+            {device.agent_id && (
+              <>
+                <dt>{t("deviceDetail.agentId")}</dt>
+                <dd className="mono">{device.agent_id}</dd>
+              </>
+            )}
+            {device.agent_version && (
+              <>
+                <dt>{t("deviceDetail.agentVersion")}</dt>
+                <dd>{device.agent_version}</dd>
+              </>
+            )}
           </dl>
         </motion.div>
       </div>

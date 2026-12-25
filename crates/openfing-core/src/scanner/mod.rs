@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod arp;
 pub mod camera_detect;
 pub mod dhcp;
@@ -193,8 +194,13 @@ impl Scanner {
         }
 
         // 4. mDNS service discovery — enrich existing devices with hostname + model
+        let mut mdns_agent_endpoints = Vec::new();
         if let Ok(mdns_services) = mdns::discover_services().await {
             for svc in &mdns_services {
+                if let Some(endpoint) = agent::endpoint_from_mdns_service(svc) {
+                    debug!("mDNS OpenFing Agent at {}:{}", endpoint.ip, endpoint.port);
+                    mdns_agent_endpoints.push(endpoint);
+                }
                 if let Some(ip_str) = &svc.ip {
                     if let Ok(ip) = ip_str.parse::<IpAddr>() {
                         if let Some(device) = devices.iter_mut().find(|d| d.ip == ip) {
@@ -501,6 +507,12 @@ impl Scanner {
             }
         }
 
+        // 7. OpenFing Agent discovery + assisted enrichment. Runs last so it
+        // can mark agent hosts, fetch richer device observations from agents
+        // and fill gaps in rootless scans (notably on Android).
+        self.check_cancelled()?;
+        agent::discover_and_enrich(&mut devices, &self.interface, &mdns_agent_endpoints).await;
+
         self.check_cancelled()?;
         self.report("done", devices.len(), "Scan complete");
         Ok(devices)
@@ -603,6 +615,9 @@ impl Scanner {
         if let Some(cert) = tls_result {
             apply_tls_cert(&mut device, cert);
         }
+
+        // Mark the host if it runs openfing-agent (also enriches runtime info).
+        agent::mark_host_if_agent(&mut device).await;
 
         Ok(device)
     }

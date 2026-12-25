@@ -35,6 +35,14 @@ pub struct Device {
     pub is_gateway: bool,
     pub is_local: bool,
 
+    // OpenFing Agent discovery / assisted scan metadata
+    #[serde(default)]
+    pub is_openfing_agent: bool,
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    #[serde(default)]
+    pub agent_version: Option<String>,
+
     // Extended probe data for device identification
     pub netbios_name: Option<String>,
     pub snmp_sys_descr: Option<String>,
@@ -81,6 +89,9 @@ impl Device {
             rtt_ms: None,
             is_gateway: false,
             is_local: false,
+            is_openfing_agent: false,
+            agent_id: None,
+            agent_version: None,
             netbios_name: None,
             snmp_sys_descr: None,
             upnp_friendly_name: None,

@@ -68,6 +68,9 @@ impl Database {
                 http_server TEXT,
                 http_title TEXT,
                 device_model TEXT,
+                is_openfing_agent INTEGER NOT NULL DEFAULT 0,
+                agent_id TEXT,
+                agent_version TEXT,
                 UNIQUE(ip)
             );
 
@@ -202,6 +205,16 @@ impl Database {
             // Ignore "duplicate column" errors — the column already exists
             let _ = self.conn.execute(&sql, []);
         }
+        let _ = self.conn.execute(
+            "ALTER TABLE devices ADD COLUMN is_openfing_agent INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = self
+            .conn
+            .execute("ALTER TABLE devices ADD COLUMN agent_id TEXT", []);
+        let _ = self
+            .conn
+            .execute("ALTER TABLE devices ADD COLUMN agent_version TEXT", []);
 
         Ok(())
     }
@@ -221,9 +234,10 @@ impl Database {
                                  first_seen, last_seen, rtt_ms, is_gateway, is_local,
                                  netbios_name, snmp_sys_descr, upnp_friendly_name,
                                  upnp_model_name, upnp_device_type, http_server,
-                                 http_title, device_model)
+                                 http_title, device_model, is_openfing_agent, agent_id,
+                                 agent_version)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                    ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+                    ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
             ON CONFLICT(ip) DO UPDATE SET
                 mac = COALESCE(excluded.mac, mac),
                 hostname = COALESCE(excluded.hostname, hostname),
@@ -241,7 +255,10 @@ impl Database {
                 upnp_device_type = COALESCE(excluded.upnp_device_type, upnp_device_type),
                 http_server = COALESCE(excluded.http_server, http_server),
                 http_title = COALESCE(excluded.http_title, http_title),
-                device_model = COALESCE(excluded.device_model, device_model)
+                device_model = COALESCE(excluded.device_model, device_model),
+                is_openfing_agent = excluded.is_openfing_agent,
+                agent_id = COALESCE(excluded.agent_id, agent_id),
+                agent_version = COALESCE(excluded.agent_version, agent_version)
             ",
             params![
                 ip_str,
@@ -264,6 +281,9 @@ impl Database {
                 device.http_server,
                 device.http_title,
                 device.device_model,
+                device.is_openfing_agent as i32,
+                device.agent_id,
+                device.agent_version,
             ],
         )?;
 
@@ -359,7 +379,8 @@ impl Database {
                     first_seen, last_seen, rtt_ms, is_gateway, is_local,
                     netbios_name, snmp_sys_descr, upnp_friendly_name,
                     upnp_model_name, upnp_device_type, http_server,
-                    http_title, device_model, custom_name, notes
+                    http_title, device_model, custom_name, notes,
+                    is_openfing_agent, agent_id, agent_version
              FROM devices ORDER BY last_seen DESC",
         )?;
 
@@ -402,6 +423,9 @@ impl Database {
                     device_model: row.get(20)?,
                     custom_name: row.get(21)?,
                     notes: row.get(22)?,
+                    is_openfing_agent: row.get::<_, i32>(23)? != 0,
+                    agent_id: row.get(24)?,
+                    agent_version: row.get(25)?,
                 },
             ))
         })?;
@@ -1253,5 +1277,29 @@ fn port_state_str(ps: &PortState) -> &'static str {
         PortState::Closed => "Closed",
         PortState::Filtered => "Filtered",
         PortState::OpenFiltered => "OpenFiltered",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{IpAddr, Ipv4Addr};
+
+    #[test]
+    fn persists_openfing_agent_metadata() {
+        let db = Database::open_memory().unwrap();
+        let mut device = Device::new(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 50)));
+        device.mac = Some(MacAddress::new("AA:BB:CC:DD:EE:FF"));
+        device.status = DeviceStatus::Online;
+        device.is_openfing_agent = true;
+        device.agent_id = Some("agent-12345678".into());
+        device.agent_version = Some("0.1.0".into());
+        db.upsert_device(&device).unwrap();
+
+        let loaded = db.get_all_devices().unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded[0].is_openfing_agent);
+        assert_eq!(loaded[0].agent_id.as_deref(), Some("agent-12345678"));
+        assert_eq!(loaded[0].agent_version.as_deref(), Some("0.1.0"));
     }
 }

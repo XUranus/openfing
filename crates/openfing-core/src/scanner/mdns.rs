@@ -296,6 +296,7 @@ pub async fn discover_services() -> Result<Vec<MdnsService>> {
         "_androidtvremote._tcp.local.",
         "_esphomelib._tcp.local.",
         "_matter._tcp.local.",
+        crate::scanner::agent::AGENT_SERVICE_TYPE,
     ];
 
     // Browse all service types concurrently

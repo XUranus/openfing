@@ -939,6 +939,14 @@ body {
   border-color: transparent;
 }
 
+.badge.agent {
+  background: var(--success-muted);
+  color: var(--success);
+  border-color: transparent;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
 .badge.model-badge {
   background: var(--success-muted);
   color: var(--success);

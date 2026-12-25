@@ -72,11 +72,19 @@ pub async fn start_api_server(scanner: ScannerState, config: ApiConfig) -> anyho
         ));
     }
 
+    // Public identity document used by scanners (including the Android app)
+    // to recognize an OpenFing Agent. It exposes only protocol metadata, never
+    // device data or API credentials.
+    let identity = Router::new()
+        .route("/.well-known/openfing-agent", get(get_identity))
+        .with_state(api_state.clone());
+
     // The HTML shell is intentionally unauthenticated so a browser can load it
     // and ask for the API key before reading any data.
     let app = Router::new()
         .route("/", get(dashboard))
         .route("/status", get(dashboard))
+        .merge(identity)
         .merge(api);
 
     let addr = SocketAddr::new(config.bind, config.port);
@@ -121,6 +129,25 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 
 async fn health() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok" }))
+}
+
+/// Public unauthenticated identity document for LAN discovery.
+async fn get_identity(AxumState(state): AxumState<Arc<ApiState>>) -> Json<serde_json::Value> {
+    let is_agent = state
+        .agent_id
+        .as_deref()
+        .map(|id| !id.trim().is_empty())
+        .unwrap_or(false);
+    Json(serde_json::json!({
+        "app": if is_agent { "openfing-agent" } else { "openfing-desktop" },
+        "name": if is_agent { "OpenFing Agent" } else { "OpenFing" },
+        "version": env!("CARGO_PKG_VERSION"),
+        "agent_id": state.agent_id.clone().unwrap_or_default(),
+        "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "interface": state.interface.clone(),
+        "api_port": state.port,
+        "api_key_required": state.api_key.is_some(),
+    }))
 }
 
 async fn get_info(

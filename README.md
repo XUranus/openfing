@@ -21,6 +21,7 @@
 - **Parental Controls & ARP Blocking** — Time schedules, daily limits and per-device blocking
 - **Headless Agent** — `openfing-agent` daemon for 24/7 monitoring on Linux, Raspberry Pi/NAS or Docker, with built-in REST API and web dashboard
 - **Self-hosted Hub** — `openfing-hub` for multi-site agent enrollment (pairing codes), aggregation, remote scan/block/unblock and settings updates, plus webhook alerts for events and agent online/offline
+- **Agent-assisted scanning** — devices running `openfing-agent` are discovered via mDNS/identity and marked in scan results; desktop/Android scans merge the agent's raw-ARP/OUI observations to improve rootless detection accuracy
 - **Cross-Platform** — Linux, macOS, Windows and Android (Tauri v2)
 
 ## Architecture

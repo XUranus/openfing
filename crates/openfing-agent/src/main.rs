@@ -8,7 +8,9 @@ use config::{resolve_interface, EffectiveConfig, VERSION};
 use openfing_core::api::{self, ApiConfig};
 use openfing_core::model::{Device, DeviceStatus, NetworkInterface};
 use openfing_core::monitor;
+use openfing_core::scanner::agent::{AgentAdvertiser, AGENT_IDENTITY_PATH};
 use openfing_core::state::{self, ScannerState};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
@@ -116,13 +118,17 @@ fn print_scan_summary(iface: &NetworkInterface, devices: &[Device]) {
 }
 
 async fn run_daemon(cfg: EffectiveConfig) -> Result<()> {
-    if cfg.interface.is_some() {
+    let daemon_iface = if cfg.interface.is_some() {
         // Validate an explicitly configured interface at startup.
         let iface = resolve_interface(cfg.interface.as_deref())?;
         info!("Configured interface: {} ({})", iface.name, iface.ip);
+        Some(iface)
     } else if let Ok(iface) = resolve_interface(None) {
         info!("Auto-selected interface: {} ({})", iface.name, iface.ip);
-    }
+        Some(iface)
+    } else {
+        None
+    };
 
     let state = ScannerState::new_with_config_dir(&cfg.db_path_string(), &cfg.config_dir);
     let api_enabled = cfg.api_enabled();
@@ -148,6 +154,52 @@ async fn run_daemon(cfg: EffectiveConfig) -> Result<()> {
                 error!("REST API server failed: {e:#}");
             }
         }))
+    } else {
+        None
+    };
+
+    // Advertise the agent via mDNS so LAN scanners (including Android) can
+    // discover it and consume its public identity endpoint.
+    let _advertiser = if api_enabled {
+        daemon_iface.as_ref().and_then(|iface| {
+            let hostname = local_hostname();
+            let host_label = sanitize_dns_label(&hostname);
+            let host_name = format!("{host_label}.local.");
+            let instance = format!(
+                "openfing-agent-{}",
+                cfg.agent_id.chars().take(12).collect::<String>()
+            );
+            let mut props = HashMap::new();
+            props.insert("agent_id".to_string(), cfg.agent_id.clone());
+            props.insert("version".to_string(), VERSION.to_string());
+            props.insert("name".to_string(), "OpenFing Agent".to_string());
+            props.insert(
+                "platform".to_string(),
+                format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            );
+            props.insert("interface".to_string(), iface.name.clone());
+            props.insert("api_port".to_string(), cfg.settings.api_port.to_string());
+            props.insert("path".to_string(), AGENT_IDENTITY_PATH.to_string());
+            match AgentAdvertiser::start(
+                &instance,
+                &host_name,
+                iface.ip,
+                cfg.settings.api_port,
+                props,
+            ) {
+                Ok(advertiser) => {
+                    info!(
+                        "mDNS advertisement: {}._openfing-agent._tcp.local. ({}:{})",
+                        instance, iface.ip, cfg.settings.api_port
+                    );
+                    Some(advertiser)
+                }
+                Err(e) => {
+                    warn!("mDNS advertisement failed: {e:#}");
+                    None
+                }
+            }
+        })
     } else {
         None
     };
@@ -223,6 +275,43 @@ fn display_host(bind: IpAddr) -> String {
     } else {
         ip.to_string()
     }
+}
+
+fn local_hostname() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            std::env::var("HOSTNAME")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        })
+        .unwrap_or_else(|| "openfing-agent".to_string())
+}
+
+fn sanitize_dns_label(name: &str) -> String {
+    let mut label: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    while label.starts_with('-') {
+        label.remove(0);
+    }
+    while label.ends_with('-') {
+        label.pop();
+    }
+    if label.is_empty() {
+        label = "openfing-agent".to_string();
+    }
+    label.truncate(63);
+    label
 }
 
 async fn wait_for_shutdown() {
