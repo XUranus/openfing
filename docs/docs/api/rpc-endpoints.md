@@ -24,6 +24,18 @@ GET /api/v1/health
 
 Response: `{"status":"ok"}`. Also requires `X-API-Key` when an API key is configured.
 
+## Info, Interfaces and Progress
+
+```http
+GET /api/v1/info
+GET /api/v1/interfaces
+GET /api/v1/progress
+```
+
+`/info` returns name/version/agent_id, bind/port, uptime, scan interval/timeout/concurrency, device count, DB state and current scan progress. `/interfaces` lists usable interfaces. `/progress` returns `{"progress": ScanProgress | null}`.
+
+The embedded HTML dashboard is served at `/` and `/status` (public shell; its requests still need the API key).
+
 ## Devices
 
 ```http

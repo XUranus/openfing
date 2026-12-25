@@ -22,6 +22,13 @@ pub fn start(state: ScannerState) -> tokio::task::JoinHandle<()> {
 /// Run the background monitor loop. The Tauri app spawns this via
 /// `tauri::async_runtime::spawn`.
 pub async fn run(state: ScannerState) {
+    run_with_interface(state, None).await;
+}
+
+/// Run the background monitor loop using a specific interface (name or IP).
+/// When `interface_selector` is `None`, the first non-loopback active interface
+/// is chosen automatically, matching the desktop behaviour.
+pub async fn run_with_interface(state: ScannerState, interface_selector: Option<String>) {
     let mut monitor = crate::network::NetworkMonitor::new();
 
     // Seed the monitor with devices from the DB so the first scan does not
@@ -84,10 +91,29 @@ pub async fn run(state: ScannerState) {
                 }
             };
 
-            let iface = match interfaces.into_iter().find(|i| !i.is_loopback && i.is_up) {
-                Some(i) => i,
-                None => continue,
+            let iface = match &interface_selector {
+                Some(selector) => {
+                    let selector = selector.trim();
+                    let found = interfaces
+                        .iter()
+                        .find(|i| i.name == selector || i.ip.to_string() == selector);
+                    if found.is_none() {
+                        tracing::warn!(
+                            "Monitor: configured interface '{}' not found (available: {})",
+                            selector,
+                            interfaces
+                                .iter()
+                                .map(|i| i.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                        continue;
+                    }
+                    found.cloned()
+                }
+                None => interfaces.into_iter().find(|i| !i.is_loopback && i.is_up),
             };
+            let Some(iface) = iface else { continue };
 
             // scan_network_for_monitor handles timeouts, locking, fingerprinting,
             // merging and persistence of the merged (including offline) device list.
@@ -654,8 +680,16 @@ pub async fn run(state: ScannerState) {
             if !online_remote.is_empty() {
                 let interface_name = platform::get_interfaces()
                     .ok()
-                    .and_then(|ifaces| ifaces.into_iter().find(|i| !i.is_loopback && i.is_up))
-                    .map(|i| i.name)
+                    .and_then(|ifaces| match &interface_selector {
+                        Some(selector) => ifaces
+                            .into_iter()
+                            .find(|i| i.name == *selector || i.ip.to_string() == *selector)
+                            .map(|i| i.name),
+                        None => ifaces
+                            .into_iter()
+                            .find(|i| !i.is_loopback && i.is_up)
+                            .map(|i| i.name),
+                    })
                     .unwrap_or_else(|| "eth0".to_string());
                 let samples = crate::network::bandwidth::measure_device_bandwidth(
                     &interface_name,

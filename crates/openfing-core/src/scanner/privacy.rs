@@ -43,7 +43,7 @@ pub fn scan_privacy(devices: &[Device], wifi_networks: &[WifiNetwork]) -> Vec<Pr
     findings.extend(detect_suspicious_iot(devices));
     findings.extend(detect_evil_twins(wifi_networks));
 
-    findings.sort_by(|a, b| severity_order(&a.severity).cmp(&severity_order(&b.severity)));
+    findings.sort_by_key(|a| severity_order(&a.severity));
 
     findings
 }

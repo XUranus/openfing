@@ -19,6 +19,8 @@
 - **Network Monitoring** — Presence tracking, timeline events, outage history, bandwidth samples, alerts and automation rules
 - **Network Diagnostics** — DNS benchmark, traceroute, network health check (including path MTU), WiFi channel analysis
 - **Parental Controls & ARP Blocking** — Time schedules, daily limits and per-device blocking
+- **Headless Agent** — `openfing-agent` daemon for 24/7 monitoring on Linux, Raspberry Pi/NAS or Docker, with built-in REST API and web dashboard
+- **Self-hosted Hub** — `openfing-hub` for multi-site agent enrollment (pairing codes), aggregation, remote scan/block/unblock and settings updates, plus webhook alerts for events and agent online/offline
 - **Cross-Platform** — Linux, macOS, Windows and Android (Tauri v2)
 
 ## Architecture
@@ -51,22 +53,29 @@ localhost-only, port 9821).
 ```
 openfing/
 ├── crates/
-│   └── openfing-core/        # Rust core scanning library
-│       └── src/
-│       ├── data/oui.txt      # Full IEEE OUI vendor database
-│       ├── src/scanner/      # ARP, ICMP, ports, TLS probe, mDNS, NetBIOS, SNMP, UPnP/SSDP, DHCP
-│       ├── src/fingerprint/  # OUI vendor DB + classification rules
-│       ├── src/network/      # speed, DNS, traceroute, health, WiFi, blocker, insights, monitor
-│       ├── src/storage/      # SQLite via rusqlite
-│       ├── src/monitor.rs    # background monitor + automation/schedules
-│       ├── src/state.rs      # shared scan state + merge logic
-│       ├── src/settings.rs   # persistent settings
-│       └── src/api/          # optional Axum REST API (localhost)
+│   ├── openfing-core/        # Rust core scanning library
+│   │   ├── data/oui.txt      # Full IEEE OUI vendor database
+│   │   └── src/
+│   │       ├── scanner/      # ARP, ICMP, ports, TLS probe, mDNS, NetBIOS, SNMP, UPnP/SSDP, DHCP
+│   │       ├── fingerprint/  # OUI vendor DB + classification rules
+│   │       ├── network/      # speed, DNS, traceroute, health, WiFi, blocker, insights, monitor
+│   │       ├── storage/      # SQLite via rusqlite
+│   │       ├── monitor.rs    # background monitor + automation/schedules
+│   │       ├── state.rs      # shared scan state + merge logic
+│   │       ├── settings.rs   # persistent settings
+│   │       └── api/          # Axum REST API + embedded agent dashboard
+│   ├── openfing-agent/       # Headless 24/7 monitoring daemon (`openfing-agent`)
+│   └── openfing-hub/         # Self-hosted multi-agent sync, dashboard & remote control Hub
 ├── src/                      # Shared React + TypeScript UI (desktop + Android)
 ├── public/vendors/           # Packaged raster vendor logos
 ├── src-tauri/                # Tauri v2 backend (desktop + Android)
 │   ├── src/commands/         # Tauri command modules
 │   └── gen/android/          # Android project (MainActivity, WifiHelper, Gradle)
+├── packaging/                # systemd unit for openfing-agent
+├── Dockerfile.agent          # Multi-arch agent container
+├── Dockerfile.hub            # Multi-arch hub container
+├── docker-compose.agent.yml  # Host-network agent compose example
+├── docker-compose.hub.yml    # Hub compose example
 ├── docs/                     # Docusaurus documentation
 └── scripts/                  # Linux capability setup scripts
 ```
@@ -91,6 +100,34 @@ npx tauri dev
 # Build for production
 npx tauri build
 ```
+
+### Headless Agent (Linux / Raspberry Pi / Docker)
+
+```bash
+# One-shot scan
+cargo run --release -p openfing-agent -- --once --interface eth0
+
+# 24/7 monitoring daemon (dashboard at http://127.0.0.1:9821/)
+cargo run --release -p openfing-agent
+
+# Docker (host networking for LAN discovery)
+docker build -f Dockerfile.agent -t openfing-agent .
+docker run -d --name openfing-agent --restart unless-stopped \
+  --network host --cap-add NET_RAW --cap-add NET_ADMIN \
+  -v openfing-agent-data:/var/lib/openfing-agent \
+  -e OPENFING_AGENT_API_BIND=0.0.0.0 \
+  -e OPENFING_AGENT_API_KEY=change-me \
+  openfing-agent
+```
+
+Pair an agent with the self-hosted Hub for multi-site aggregation and remote control:
+
+```bash
+cargo run --release -p openfing-hub -- --config-dir ./hub-data --port 8787
+openfing-agent --hub-url http://HUB_HOST:8787 --pairing-code ABCD2345
+```
+
+See `docs/docs/agent/overview.md` and `docs/docs/agent/hub.md` for CLI options, deployment, API and security notes.
 
 ### Android (Tauri mobile)
 

@@ -96,6 +96,8 @@ OpenFing discovers devices on your local network, identifies them through MAC OU
 - **[Architecture Overview](./architecture/overview)** — Understand the system design
 - **[Core Library](./core/overview)** — Deep dive into the Rust scanning engine
 - **[Android App](./mobile/overview)** — Android-specific UI, permissions and JNI bridge
+- **[Headless Agent](./agent/overview)** — 24/7 daemon, Docker/systemd deployment and local dashboard
+- **[Hub and Remote Control](./agent/hub)** — Self-hosted enrollment, multi-site sync and remote commands
 - **[API Reference](./api/tauri-commands)** — Tauri commands and optional REST API
 
 ## Tech Stack

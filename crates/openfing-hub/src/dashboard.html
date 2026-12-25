@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenFing Hub</title>
+<style>
+  :root {
+    --bg:#0f1117; --surface:#181c27; --surface-2:#1e2233; --border:rgba(255,255,255,.07);
+    --text:#e8e9ed; --muted:#8a90a6; --accent:#5b5bf6; --success:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+    --mono:"SF Mono","Fira Code","JetBrains Mono",ui-monospace,monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f5f6fa; --surface:#fff; --surface-2:#f0f1f6; --border:rgba(15,17,23,.09); --text:#141724; --muted:#5d6478; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:16px 22px; border-bottom:1px solid var(--border); background:var(--surface); position:sticky; top:0; z-index:5; }
+  .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; }
+  .brand small { color:var(--muted); font-size:11px; font-weight:500; }
+  .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; border-radius:8px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); padding:7px 12px; cursor:pointer; }
+  button:hover { filter:brightness(1.08); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.danger { color:var(--danger); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  input, select { font:inherit; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; outline:none; min-width:0; }
+  input:focus, select:focus { border-color:var(--accent); }
+  main { max-width:1240px; margin:0 auto; padding:18px 22px 36px; }
+  .auth { display:none; margin-bottom:14px; padding:10px 12px; border-radius:8px; background:var(--surface); border:1px solid var(--border); gap:8px; align-items:center; flex-wrap:wrap; }
+  .banner { display:none; margin-bottom:14px; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.25); color:var(--danger); font-size:13px; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+  .card .value { font-size:24px; font-weight:700; line-height:1.15; }
+  .card .label { color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; margin-top:3px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:14px; align-items:start; }
+  .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:14px; }
+  .panel-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .panel-head h2 { margin:0; font-size:13px; font-weight:600; }
+  .pad { padding:12px 14px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; font-weight:600; padding:8px 12px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  td { padding:8px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  tr.selectable { cursor:pointer; }
+  tr.selectable:hover td { background:var(--surface-2); }
+  tr.selected td { background:rgba(91,91,246,.12); }
+  tr.offline { opacity:.55; }
+  .mono { font-family:var(--mono); font-size:11.5px; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; }
+  .dot.online { background:var(--success); } .dot.offline { background:var(--muted); } .dot.failed { background:var(--danger); } .dot.pending, .dot.delivered { background:var(--warn); } .dot.done { background:var(--success); }
+  .badge { display:inline-block; padding:1px 6px; border-radius:5px; background:var(--surface-2); color:var(--muted); font-size:10.5px; }
+  .muted { color:var(--muted); }
+  .empty { padding:22px 14px; text-align:center; color:var(--muted); font-size:12.5px; }
+  .code-box { font-family:var(--mono); font-size:20px; font-weight:700; letter-spacing:.08em; color:var(--accent); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .grow { flex:1; min-width:140px; }
+  .event { padding:9px 14px; border-bottom:1px solid var(--border); }
+  .event:last-child { border-bottom:none; }
+  .event .top { display:flex; justify-content:space-between; gap:8px; font-size:10.5px; color:var(--muted); font-family:var(--mono); }
+  .event .detail { font-size:12.5px; margin-top:1px; }
+  footer { max-width:1240px; margin:0 auto; padding:0 22px 26px; color:var(--muted); font-size:11px; }
+  footer code { font-family:var(--mono); background:var(--surface-2); padding:1px 4px; border-radius:4px; }
+  @media (max-width: 920px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } .grid { grid-template-columns:1fr; } }
+  @media (max-width: 560px) { header, main, footer { padding-left:13px; padding-right:13px; } .cards { gap:8px; } .card { padding:11px; } .card .value { font-size:20px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="116" fill="#111B4B"/>
+      <g fill="none" stroke="#38BDF8" stroke-linecap="round" stroke-width="34">
+        <path d="M 423.3 316.9 A 178 178 0 1 1 345.0 101.8"/>
+        <path d="M 210.9 132.0 A 132 132 0 1 1 154.9 340.8"/>
+        <path d="M 227.3 334.9 A 84 84 0 1 1 320.3 310.0"/>
+      </g>
+      <circle cx="256" cy="256" r="22" fill="#E0F2FE"/>
+    </svg>
+    OpenFing Hub <small id="version"></small>
+  </div>
+  <div class="actions">
+    <button id="refresh-btn" type="button">Refresh</button>
+  </div>
+</header>
+<main>
+  <div class="auth" id="auth-bar">
+    <span>Admin token required</span>
+    <input id="token-input" type="password" placeholder="Admin token" class="grow" autocomplete="off">
+    <button id="save-token-btn" class="primary" type="button">Sign in</button>
+    <button id="clear-token-btn" type="button">Clear</button>
+  </div>
+  <div class="banner" id="banner"></div>
+  <section class="cards">
+    <div class="card"><div class="value" id="stat-agents">-</div><div class="label">Agents</div></div>
+    <div class="card"><div class="value" id="stat-agents-online">-</div><div class="label">Agents online</div></div>
+    <div class="card"><div class="value" id="stat-devices">-</div><div class="label">Devices</div></div>
+    <div class="card"><div class="value" id="stat-pending">-</div><div class="label">Pending commands</div></div>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel">
+        <div class="panel-head"><h2>Agents</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>Agent</th><th>Site</th><th>Devices</th><th>Last seen</th><th>Version</th></tr></thead>
+            <tbody id="agents-body"><tr><td colspan="6" class="empty">Sign in to load agents</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="agent-panel" style="display:none">
+        <div class="panel-head">
+          <h2 id="agent-title">Agent</h2>
+          <div class="row">
+            <button id="scan-agent-btn" class="primary" type="button">Scan now</button>
+          </div>
+        </div>
+        <div class="pad">
+          <div class="row">
+            <strong>Remote control</strong>
+            <input id="cmd-ip" placeholder="Device IP (e.g. 192.168.1.42)" class="grow">
+            <input id="cmd-mac" placeholder="MAC (optional for block)" class="grow">
+            <button id="block-btn" class="danger" type="button">Block</button>
+            <button id="unblock-btn" type="button">Unblock</button>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-top:8px">Blocking requires CAP_NET_RAW / NET_ADMIN on the agent host. MAC is resolved from the last scan when omitted.</div>
+          <div class="row" id="config-form" style="margin-top:12px">
+            <strong>Agent config</strong>
+            <label class="muted" style="display:flex;align-items:center;gap:5px">Interval (s)
+              <input id="cfg-interval" type="number" min="10" max="86400" style="width:96px">
+            </label>
+            <label class="muted" style="display:flex;align-items:center;gap:5px">
+              <input id="cfg-extended" type="checkbox"> Extended ports
+            </label>
+            <label class="muted" style="display:flex;align-items:center;gap:5px">
+              <input id="cfg-autoblock" type="checkbox"> Auto-block unknown
+            </label>
+            <button id="apply-config-btn" class="primary" type="button">Apply config</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>IP</th><th>Hostname</th><th>Vendor</th><th>Type</th><th>MAC</th></tr></thead>
+            <tbody id="agent-devices-body"><tr><td colspan="6" class="empty">No devices</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="commands-panel" style="display:none">
+        <div class="panel-head"><h2>Commands</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Action</th><th>Status</th><th>Created</th><th>Result</th></tr></thead>
+            <tbody id="commands-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel">
+        <div class="panel-head"><h2>Pairing code</h2></div>
+        <div class="pad">
+          <div class="row">
+            <input id="site-input" class="grow" placeholder="Site / network name (e.g. home)">
+            <button id="create-code-btn" class="primary" type="button">Generate</button>
+          </div>
+          <div id="new-code-wrap" style="display:none;margin-top:12px">
+            <div class="muted" style="font-size:11.5px">Use this one-time code when enrolling an agent:</div>
+            <div class="code-box" id="new-code"></div>
+            <div class="muted" id="new-code-meta" style="font-size:11.5px"></div>
+          </div>
+          <div class="muted" style="font-size:11.5px;margin-top:10px">
+            On the agent host: <span class="mono">OPENFING_AGENT_HUB_URL</span> + <span class="mono">OPENFING_AGENT_PAIRING_CODE</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Site</th><th>Status</th><th>Expires</th></tr></thead>
+            <tbody id="codes-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="events-panel" style="display:none">
+        <div class="panel-head"><h2>Recent events</h2></div>
+        <div id="events-list"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer>
+  OpenFing Hub API: <code>/api/v1/health</code> <code>/api/v1/agents/enroll</code> <code>/api/v1/agents/sync</code> <code>/api/v1/admin/agents</code>
+</footer>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY_STORAGE = 'openfing-hub-token';
+  let token = '';
+  try { token = localStorage.getItem(KEY_STORAGE) || ''; } catch (_) {}
+  const state = { agents: [], codes: [], selected: null, devices: [], events: [], commands: [] };
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtTime = (ts) => {
+    if (!ts) return '-';
+    const d = new Date(ts < 1e12 ? ts * 1000 : ts);
+    return d.toLocaleString();
+  };
+  const ago = (ts) => {
+    if (!ts) return '-';
+    const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  };
+  const isOnline = (a) => a.status === 'online' && Math.floor(Date.now() / 1000) - a.last_seen < 120;
+
+  async function api(path, opts = {}) {
+    const headers = Object.assign({}, opts.headers || {});
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    if (res.status === 401) {
+      $('auth-bar').style.display = 'flex';
+      throw new Error('AUTH_REQUIRED');
+    }
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { error: text }; }
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  function renderStats() {
+    const online = state.agents.filter(isOnline).length;
+    const devices = state.agents.reduce((n, a) => n + (a.device_count || 0), 0);
+    const pending = state.agents.reduce((n, a) => n + (a.pending_commands || 0), 0);
+    $('stat-agents').textContent = state.agents.length;
+    $('stat-agents-online').textContent = online;
+    $('stat-devices').textContent = devices;
+    $('stat-pending').textContent = pending;
+  }
+
+  function renderAgents() {
+    const body = $('agents-body');
+    if (!state.agents.length) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">No agents enrolled yet. Generate a pairing code and enroll an agent.</td></tr>';
+      return;
+    }
+    body.innerHTML = state.agents.map((a) => {
+      const online = isOnline(a);
+      const selected = state.selected === a.id;
+      return '<tr class="selectable ' + (selected ? 'selected ' : '') + (online ? '' : 'offline') + '" data-agent="' + esc(a.id) + '">' +
+        '<td><span class="dot ' + (online ? 'online' : 'offline') + '"></span>' + (online ? 'Online' : 'Offline') + '</td>' +
+        '<td><strong>' + esc(a.name) + '</strong><div class="mono muted">' + esc(a.id) + '</div></td>' +
+        '<td>' + esc(a.site || '-') + '</td>' +
+        '<td>' + esc(a.online_count) + ' / ' + esc(a.device_count) + '</td>' +
+        '<td title="' + esc(fmtTime(a.last_seen)) + '">' + esc(ago(a.last_seen)) + '</td>' +
+        '<td class="mono">' + esc(a.version || '-') + '</td></tr>';
+    }).join('');
+    body.querySelectorAll('tr[data-agent]').forEach((row) => {
+      row.addEventListener('click', () => selectAgent(row.getAttribute('data-agent')));
+    });
+  }
+
+  function renderCodes() {
+    const body = $('codes-body');
+    if (!state.codes.length) {
+      body.innerHTML = '<tr><td colspan="4" class="empty">No pairing codes</td></tr>';
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    body.innerHTML = state.codes.slice(0, 12).map((c) => {
+      const status = c.used_at ? 'Used' : (now > c.expires_at ? 'Expired' : 'Active');
+      const cls = status === 'Active' ? 'online' : (status === 'Expired' ? 'failed' : 'offline');
+      return '<tr><td class="mono">' + esc(c.code) + '</td><td>' + esc(c.site) + '</td>' +
+        '<td><span class="dot ' + cls + '"></span>' + status + (c.used_by ? ' (' + esc(c.used_by) + ')' : '') + '</td>' +
+        '<td>' + esc(fmtTime(c.expires_at)) + '</td></tr>';
+    }).join('');
+  }
+
+  function renderAgentDetails() {
+    const panel = $('agent-panel');
+    const commandsPanel = $('commands-panel');
+    const eventsPanel = $('events-panel');
+    if (!state.selected) {
+      panel.style.display = 'none';
+      commandsPanel.style.display = 'none';
+      eventsPanel.style.display = 'none';
+      return;
+    }
+    const agent = state.agents.find((a) => a.id === state.selected);
+    $('agent-title').textContent = agent ? agent.name + ' — ' + (agent.site || 'default') : state.selected;
+    if (agent && $('config-form').dataset.agent !== state.selected) {
+      $('config-form').dataset.agent = state.selected;
+      $('cfg-interval').value = agent.scan_interval_secs || 60;
+      $('cfg-extended').checked = !!agent.extended_ports;
+      $('cfg-autoblock').checked = !!agent.auto_block_unknown;
+    }
+    panel.style.display = 'block';
+    commandsPanel.style.display = 'block';
+    eventsPanel.style.display = 'block';
+
+    const devBody = $('agent-devices-body');
+    if (!state.devices.length) {
+      devBody.innerHTML = '<tr><td colspan="6" class="empty">No devices synced yet</td></tr>';
+    } else {
+      devBody.innerHTML = state.devices.slice().sort((a, b) => String(a.ip).localeCompare(String(b.ip), undefined, { numeric: true })).map((d) => {
+        const online = d.status === 'online';
+        const name = d.custom_name || d.hostname || d.device_model || '-';
+        return '<tr class="' + (online ? '' : 'offline') + '">' +
+          '<td><span class="dot ' + (online ? 'online' : 'offline') + '"></span>' + (online ? 'Online' : (d.status || 'offline')) + '</td>' +
+          '<td class="mono">' + esc(d.ip) + '</td><td>' + esc(name) + '</td>' +
+          '<td>' + (d.vendor ? esc(d.vendor) : '<span class="muted">-</span>') + '</td>' +
+          '<td><span class="badge">' + esc(d.device_type || 'Unknown') + '</span></td>' +
+          '<td class="mono">' + esc(d.mac || '-') + '</td></tr>';
+      }).join('');
+    }
+
+    const cmdBody = $('commands-body');
+    if (!state.commands.length) {
+      cmdBody.innerHTML = '<tr><td colspan="5" class="empty">No commands yet</td></tr>';
+    } else {
+      cmdBody.innerHTML = state.commands.map((c) => {
+        const action = c.action + (c.payload && c.payload.ip ? ' ' + c.payload.ip : '');
+        return '<tr><td>' + esc(c.id) + '</td><td class="mono">' + esc(action) + '</td>' +
+          '<td><span class="dot ' + esc(c.status) + '"></span>' + esc(c.status) + '</td>' +
+          '<td>' + esc(fmtTime(c.created_at)) + '</td>' +
+          '<td>' + esc(c.result || '-') + '</td></tr>';
+      }).join('');
+    }
+
+    const events = $('events-list');
+    if (!state.events.length) {
+      events.innerHTML = '<div class="empty">No events yet</div>';
+    } else {
+      events.innerHTML = state.events.slice(0, 30).map((e) =>
+        '<div class="event"><div class="top"><span>' + esc(e.event_type) + '</span><span>' + esc(e.ip || '') + '</span></div>' +
+        '<div class="detail">' + esc(e.detail || '') + '</div>' +
+        '<div class="top"><span>' + esc(fmtTime(e.timestamp)) + '</span></div></div>').join('');
+    }
+  }
+
+  async function selectAgent(id) {
+    state.selected = id;
+    renderAgents();
+    await refreshAgentDetails();
+  }
+
+  async function refreshAgentDetails() {
+    if (!state.selected) return;
+    const id = encodeURIComponent(state.selected);
+    const [devices, events, commands] = await Promise.all([
+      api('/api/v1/admin/agents/' + id + '/devices'),
+      api('/api/v1/admin/agents/' + id + '/events?limit=50'),
+      api('/api/v1/admin/agents/' + id + '/commands?limit=50'),
+    ]);
+    state.devices = devices.devices || [];
+    state.events = events.events || [];
+    state.commands = commands.commands || [];
+  }
+
+  async function refresh() {
+    try {
+      const [agents, codes] = await Promise.all([
+        api('/api/v1/admin/agents'),
+        api('/api/v1/admin/pairing-codes?limit=20'),
+      ]);
+      state.agents = agents.agents || [];
+      state.codes = codes.codes || [];
+      if (!state.selected && state.agents.length) state.selected = state.agents[0].id;
+      if (state.selected && !state.agents.some((a) => a.id === state.selected)) {
+        state.selected = state.agents.length ? state.agents[0].id : null;
+      }
+      await refreshAgentDetails();
+      $('banner').style.display = 'none';
+      $('auth-bar').style.display = token ? 'none' : 'flex';
+      renderStats();
+      renderAgents();
+      renderCodes();
+      renderAgentDetails();
+    } catch (e) {
+      if (e.message === 'AUTH_REQUIRED') return;
+      const b = $('banner'); b.style.display = 'block';
+      b.textContent = 'Failed to refresh: ' + e.message;
+    }
+  }
+
+  async function enqueue(action, payload) {
+    if (!state.selected) return;
+    try {
+      await api('/api/v1/admin/agents/' + encodeURIComponent(state.selected) + '/commands', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, payload }),
+      });
+      await refresh();
+    } catch (e) {
+      if (e.message === 'AUTH_REQUIRED') return;
+      const b = $('banner'); b.style.display = 'block'; b.textContent = e.message;
+    }
+  }
+
+  $('save-token-btn').addEventListener('click', () => {
+    token = $('token-input').value.trim();
+    try { localStorage.setItem(KEY_STORAGE, token); } catch (_) {}
+    $('auth-bar').style.display = 'none';
+    refresh();
+  });
+  $('clear-token-btn').addEventListener('click', () => {
+    token = '';
+    try { localStorage.removeItem(KEY_STORAGE); } catch (_) {}
+    $('token-input').value = '';
+    $('auth-bar').style.display = 'flex';
+    refresh();
+  });
+  $('refresh-btn').addEventListener('click', refresh);
+  $('create-code-btn').addEventListener('click', async () => {
+    try {
+      const site = ($('site-input').value || 'default').trim() || 'default';
+      const res = await api('/api/v1/admin/pairing-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site }),
+      });
+      $('new-code').textContent = res.code;
+      $('new-code-meta').textContent = 'Site: ' + res.site + ' · expires ' + fmtTime(res.expires_at);
+      $('new-code-wrap').style.display = 'block';
+      await refresh();
+    } catch (e) {
+      if (e.message === 'AUTH_REQUIRED') return;
+      const b = $('banner'); b.style.display = 'block'; b.textContent = e.message;
+    }
+  });
+  $('scan-agent-btn').addEventListener('click', () => enqueue('scan', {}));
+  $('block-btn').addEventListener('click', () => {
+    const ip = $('cmd-ip').value.trim();
+    const mac = $('cmd-mac').value.trim();
+    const payload = mac ? { ip, mac } : { ip };
+    enqueue('block', payload);
+  });
+  $('unblock-btn').addEventListener('click', () => enqueue('unblock', { ip: $('cmd-ip').value.trim() }));
+  $('apply-config-btn').addEventListener('click', () => {
+    const interval = parseInt($('cfg-interval').value, 10);
+    enqueue('update_settings', {
+      scan_interval_secs: Number.isFinite(interval) ? interval : 60,
+      use_extended_ports: $('cfg-extended').checked,
+      auto_block_unknown: $('cfg-autoblock').checked,
+    });
+  });
+
+  if (!token) $('auth-bar').style.display = 'flex';
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>

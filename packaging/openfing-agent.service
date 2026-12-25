@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenFing Agent - continuous network monitoring
+Documentation=https://github.com/XUranus/openfing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/openfing-agent --config-dir /var/lib/openfing-agent
+Restart=always
+RestartSec=5
+# Raw sockets are required for ARP discovery, ICMP and ARP-based blocking.
+User=root
+StateDirectory=openfing-agent
+StateDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/openfing-agent
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

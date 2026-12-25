@@ -30,6 +30,9 @@ Saving settings aborts the old server task and starts a new one if enabled. The 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/health` | `{"status":"ok"}` |
+| GET | `/api/v1/info` | Agent version/id, uptime, scan interval, progress, DB state |
+| GET | `/api/v1/interfaces` | Available network interfaces |
+| GET | `/api/v1/progress` | Current scan progress (`null` when idle) |
 | GET | `/api/v1/devices` | `{"devices":[...],"count":N}` from latest scan state |
 | GET | `/api/v1/devices/:ip` | `{"device":{...}}` or `404` |
 | GET | `/api/v1/events?since=<epoch>&limit=<n>` | Events from SQLite (`since` overrides `limit`) |
@@ -66,5 +69,5 @@ devices = requests.get(f"{API}/devices", headers=HEADERS, timeout=5).json()["dev
 ```
 
 :::note
-The old `/api/*` endpoint scheme (mirroring every Tauri command) has been replaced by the `/api/v1/*` endpoints above. Use Tauri commands for full functionality from inside the app.
+The old `/api/*` endpoint scheme (mirroring every Tauri command) has been replaced by the `/api/v1/*` endpoints above. Use Tauri commands for full functionality from inside the app. The HTML dashboard served at `/` (and `/status`) is public; API requests remain protected by `X-API-Key` when configured.
 :::

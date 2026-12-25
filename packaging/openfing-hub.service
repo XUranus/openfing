@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenFing Hub - agent sync and remote control server
+Documentation=https://github.com/XUranus/openfing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/openfing-hub --config-dir /var/lib/openfing-hub
+Restart=always
+RestartSec=5
+DynamicUser=yes
+StateDirectory=openfing-hub
+StateDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/var/lib/openfing-hub
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

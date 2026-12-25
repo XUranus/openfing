@@ -1,0 +1,20 @@
+[package]
+name = "openfing-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenFing headless network monitoring agent"
+
+[[bin]]
+name = "openfing-agent"
+path = "src/main.rs"
+
+[dependencies]
+openfing-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+reqwest.workspace = true

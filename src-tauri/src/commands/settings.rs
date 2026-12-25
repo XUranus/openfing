@@ -88,12 +88,15 @@ pub fn sync_api_server(state: &AppState, settings: &AppSettings) {
 
     let scanner = state.scanner.clone();
     let config = ApiConfig {
+        bind: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
         port: settings.api_port,
         api_key: if settings.api_key.is_empty() {
             None
         } else {
             Some(settings.api_key.clone())
         },
+        agent_id: None,
+        interface: None,
     };
     let handle = tauri::async_runtime::spawn(async move {
         if let Err(e) = openfing_core::api::start_api_server(scanner, config).await {

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenFing Agent</title>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #181c27; --surface-2: #1e2233; --border: rgba(255,255,255,.07);
+    --text: #e8e9ed; --muted: #8a90a6; --accent: #5b5bf6; --success: #22c55e; --warn: #f59e0b; --danger: #ef4444;
+    --mono: "SF Mono", "Fira Code", "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f5f6fa; --surface: #ffffff; --surface-2: #f0f1f6; --border: rgba(15,17,23,.09); --text: #141724; --muted: #5d6478; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--surface); position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .brand svg { flex-shrink: 0; }
+  .brand small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 2px; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .agent-id { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--surface-2); padding: 4px 8px; border-radius: 6px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: var(--border); filter: brightness(1.08); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 36px; }
+  .banner { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.25); color: var(--warn); font-size: 13px; }
+  .banner.error { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.25); color: var(--danger); }
+  .auth-bar { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); gap: 8px; align-items: center; flex-wrap: wrap; }
+  .auth-bar input { flex: 1; min-width: 180px; }
+  input { font: inherit; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; outline: none; }
+  input:focus { border-color: var(--accent); }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card .value { font-size: 26px; font-weight: 700; line-height: 1.15; }
+  .card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-top: 3px; }
+  .card .value.good { color: var(--success); } .card .value.warn { color: var(--warn); }
+  .progress { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(91,91,246,.1); border: 1px solid rgba(91,91,246,.25); font-size: 13px; color: var(--text); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .panel-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr.offline { opacity: .5; }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .dot.online { background: var(--success); } .dot.offline { background: var(--muted); }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--muted); font-size: 10.5px; }
+  .empty { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  .event { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .event:last-child { border-bottom: none; }
+  .event .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+  .event .type { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .event .detail { font-size: 12.5px; }
+  .event .time { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 24px 28px; color: var(--muted); font-size: 11px; }
+  footer code { font-family: var(--mono); background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+  @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { header, main, footer { padding-left: 14px; padding-right: 14px; } .cards { gap: 8px; } .card { padding: 12px; } .card .value { font-size: 21px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="116" fill="#111B4B"/>
+      <g fill="none" stroke="#38BDF8" stroke-linecap="round" stroke-width="34">
+        <path d="M 423.3 316.9 A 178 178 0 1 1 345.0 101.8"/>
+        <path d="M 210.9 132.0 A 132 132 0 1 1 154.9 340.8"/>
+        <path d="M 227.3 334.9 A 84 84 0 1 1 320.3 310.0"/>
+      </g>
+      <circle cx="256" cy="256" r="22" fill="#E0F2FE"/>
+    </svg>
+    OpenFing Agent <small id="version"></small>
+  </div>
+  <div class="actions">
+    <span class="agent-id" id="agent-id">agent: -</span>
+    <button id="scan-btn" class="primary" type="button">Scan now</button>
+  </div>
+</header>
+<main>
+  <div class="auth-bar" id="auth-bar">
+    <span>API key required</span>
+    <input id="api-key-input" type="password" placeholder="X-API-Key" autocomplete="off">
+    <button id="save-key-btn" type="button">Save key</button>
+  </div>
+  <div class="banner" id="banner"></div>
+  <div class="progress" id="progress"></div>
+  <section class="cards">
+    <div class="card"><div class="value" id="stat-total">-</div><div class="label">Devices</div></div>
+    <div class="card"><div class="value good" id="stat-online">-</div><div class="label">Online</div></div>
+    <div class="card"><div class="value" id="stat-offline">-</div><div class="label">Offline</div></div>
+    <div class="card"><div class="value" id="stat-interval">-</div><div class="label">Scan interval</div></div>
+  </section>
+  <div class="grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Devices</h2>
+        <input id="search" type="search" placeholder="Search IP, hostname, vendor..." style="width:210px;max-width:100%">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Status</th><th>IP</th><th>Hostname</th><th>Vendor</th><th>Type</th><th>MAC</th></tr></thead>
+          <tbody id="devices-body"><tr><td colspan="6" class="empty">Loading devices...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Recent events</h2></div>
+      <div id="events-list"><div class="empty">Loading events...</div></div>
+    </section>
+  </div>
+</main>
+<footer>
+  OpenFing Agent local API: <code>/api/v1/health</code> <code>/api/v1/devices</code> <code>/api/v1/info</code> <code>/api/v1/events</code> <code>/api/v1/scan</code>
+</footer>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY_STORAGE = 'openfing-agent-api-key';
+  let apiKey = '';
+  try { apiKey = localStorage.getItem(KEY_STORAGE) || ''; } catch (_) {}
+  const state = { devices: [], events: [], info: null, stats: null, loading: false };
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtTime = (ts) => {
+    if (!ts) return '-';
+    const d = new Date(ts < 1e12 ? ts * 1000 : ts);
+    return d.toLocaleString();
+  };
+  const fmtUptime = (secs) => {
+    secs = Math.max(0, Math.floor(secs || 0));
+    const d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), m = Math.floor((secs % 3600) / 60);
+    if (d) return d + 'd ' + h + 'h';
+    if (h) return h + 'h ' + m + 'm';
+    return m + 'm ' + (secs % 60) + 's';
+  };
+
+  async function api(path, opts = {}) {
+    const headers = Object.assign({}, opts.headers || {});
+    if (apiKey) headers['X-API-Key'] = apiKey;
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    if (res.status === 401) {
+      $('auth-bar').style.display = 'flex';
+      throw new Error('AUTH_REQUIRED');
+    }
+    if (!res.ok) throw new Error((await res.text()) || res.statusText);
+    return res.json();
+  }
+
+  function renderDevices() {
+    const q = ($('search').value || '').trim().toLowerCase();
+    const devices = state.devices.filter((d) => {
+      if (!q) return true;
+      return [d.ip, d.hostname, d.vendor, d.device_model, d.custom_name, d.mac, d.device_type]
+        .some((v) => v && String(v).toLowerCase().includes(q));
+    });
+    const body = $('devices-body');
+    if (!devices.length) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">' + (state.devices.length ? 'No matching devices' : 'No devices discovered yet') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = devices.map((d) => {
+      const online = d.status === 'online';
+      const name = d.custom_name || d.hostname || d.device_model || '-';
+      return '<tr class="' + (online ? '' : 'offline') + '">' +
+        '<td><span class="dot ' + (online ? 'online' : 'offline') + '"></span>' + esc(online ? 'Online' : d.status || 'offline') + '</td>' +
+        '<td class="mono">' + esc(d.ip) + '</td>' +
+        '<td>' + esc(name) + '</td>' +
+        '<td>' + (d.vendor ? esc(d.vendor) : '<span style="color:var(--muted)">-</span>') + '</td>' +
+        '<td><span class="badge">' + esc(d.device_type || 'Unknown') + '</span></td>' +
+        '<td class="mono">' + esc(d.mac || '-') + '</td></tr>';
+    }).join('');
+  }
+
+  function renderEvents() {
+    const list = $('events-list');
+    if (!state.events.length) {
+      list.innerHTML = '<div class="empty">No events recorded yet</div>';
+      return;
+    }
+    list.innerHTML = state.events.map((e) => {
+      return '<div class="event"><div class="top"><span class="type">' + esc(e.event_type || 'event') + '</span>' +
+        (e.ip ? '<span class="mono">' + esc(e.ip) + '</span>' : '') + '</div>' +
+        '<div class="detail">' + esc(e.detail || '') + '</div>' +
+        '<div class="time">' + esc(fmtTime(e.timestamp)) + '</div></div>';
+    }).join('');
+  }
+
+  function renderInfo() {
+    const info = state.info || {};
+    $('version').textContent = info.version ? 'v' + info.version : '';
+    $('agent-id').textContent = 'agent: ' + (info.agent_id || '-');
+    $('stat-interval').textContent = info.scan_interval_secs ? info.scan_interval_secs + 's' : '-';
+    const stats = state.stats || {};
+    $('stat-total').textContent = stats.total_devices != null ? stats.total_devices : state.devices.length;
+    $('stat-online').textContent = stats.online_devices != null ? stats.online_devices : '-';
+    $('stat-offline').textContent = stats.offline_devices != null ? stats.offline_devices : '-';
+    const progress = info.scan_progress;
+    if (progress) {
+      const el = $('progress');
+      el.style.display = 'block';
+      el.textContent = progress.message + (progress.discovered ? ' (' + progress.discovered + ' found)' : '');
+      $('scan-btn').disabled = true;
+      $('scan-btn').textContent = 'Scanning...';
+    } else {
+      $('progress').style.display = 'none';
+      $('scan-btn').disabled = false;
+      $('scan-btn').textContent = 'Scan now';
+    }
+  }
+
+  async function refresh() {
+    try {
+      const [info, stats, devs, evts] = await Promise.all([
+        api('/api/v1/info'),
+        api('/api/v1/stats'),
+        api('/api/v1/devices'),
+        api('/api/v1/events?limit=30'),
+      ]);
+      state.info = info;
+      state.stats = stats;
+      state.devices = devs.devices || [];
+      state.events = evts.events || [];
+      $('banner').style.display = 'none';
+      renderInfo();
+      renderDevices();
+      renderEvents();
+    } catch (e) {
+      if (e.message === 'AUTH_REQUIRED') return;
+      const b = $('banner');
+      b.className = 'banner error';
+      b.style.display = 'block';
+      b.textContent = 'Failed to refresh: ' + e.message;
+    }
+  }
+
+  $('search').addEventListener('input', renderDevices);
+  $('save-key-btn').addEventListener('click', () => {
+    apiKey = $('api-key-input').value.trim();
+    try { localStorage.setItem(KEY_STORAGE, apiKey); } catch (_) {}
+    $('auth-bar').style.display = 'none';
+    refresh();
+  });
+  $('scan-btn').addEventListener('click', async () => {
+    try {
+      await api('/api/v1/scan', { method: 'POST' });
+      $('scan-btn').disabled = true;
+      $('scan-btn').textContent = 'Scanning...';
+      setTimeout(refresh, 800);
+    } catch (e) {
+      if (e.message === 'AUTH_REQUIRED') return;
+      const b = $('banner'); b.className = 'banner error'; b.style.display = 'block';
+      b.textContent = 'Scan failed: ' + e.message;
+    }
+  });
+
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+</body>
+</html>

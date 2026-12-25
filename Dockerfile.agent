@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+
+FROM rust:1-bookworm AS builder
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential pkg-config ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN cargo build --release -p openfing-agent
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates iproute2 libgcc-s1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /src/target/release/openfing-agent /usr/local/bin/openfing-agent
+RUN mkdir -p /var/lib/openfing-agent
+ENV OPENFING_AGENT_CONFIG_DIR=/var/lib/openfing-agent \
+    OPENFING_AGENT_API_BIND=0.0.0.0 \
+    OPENFING_AGENT_API_PORT=9821
+VOLUME ["/var/lib/openfing-agent"]
+EXPOSE 9821
+ENTRYPOINT ["openfing-agent"]

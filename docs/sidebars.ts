@@ -46,11 +46,16 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'Mobile App',
+      label: 'Android App',
       items: [
         'mobile/overview',
         'mobile/ffi-bridge',
       ],
+    },
+    {
+      type: 'category',
+      label: 'Headless Agent',
+      items: ['agent/overview', 'agent/hub'],
     },
     {
       type: 'category',

@@ -232,6 +232,7 @@ fn parse_name(mut body: &[u8]) -> NameFields {
     fields
 }
 
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn decode_der_string(value: &[u8]) -> String {
     // BMPString (UTF-16BE)
     if value.len() >= 2 && value.len() % 2 == 0 && value.contains(&0) {

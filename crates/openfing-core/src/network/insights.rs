@@ -76,7 +76,7 @@ pub fn generate_insights(devices: &[Device], db: Option<&Database>) -> Vec<Insig
     }
 
     // Sort by severity (critical first)
-    insights.sort_by(|a, b| severity_order(&b.severity).cmp(&severity_order(&a.severity)));
+    insights.sort_by_key(|a| std::cmp::Reverse(severity_order(&a.severity)));
 
     insights
 }

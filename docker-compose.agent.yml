@@ -1,0 +1,25 @@
+services:
+  openfing-agent:
+    image: ghcr.io/xuranus/openfing-agent:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: openfing-agent
+    restart: unless-stopped
+    # Host networking is needed for subnet discovery (ARP/ICMP) and device blocking.
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ./openfing-agent-data:/var/lib/openfing-agent
+    environment:
+      OPENFING_AGENT_CONFIG_DIR: /var/lib/openfing-agent
+      OPENFING_AGENT_API_BIND: 0.0.0.0
+      OPENFING_AGENT_API_PORT: "9821"
+      # Recommended on LAN/container deployments (set a non-empty value):
+      # OPENFING_AGENT_API_KEY: change-me
+      OPENFING_AGENT_INTERVAL: "60"
+      OPENFING_AGENT_LOG_LEVEL: info
+      # Optional: pin a specific interface instead of auto-selecting one
+      # OPENFING_AGENT_INTERFACE: eth0

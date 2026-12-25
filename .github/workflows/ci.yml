@@ -20,10 +20,10 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Run core tests
-        run: cargo test -p openfing-core
-      - name: Clippy (core)
-        run: cargo clippy -p openfing-core -- -D warnings
+      - name: Run core and agent tests
+        run: cargo test -p openfing-core -p openfing-agent -p openfing-hub
+      - name: Clippy (core + agent)
+        run: cargo clippy -p openfing-core -p openfing-agent -p openfing-hub --all-targets -- -D warnings
       - name: Format check
         run: cargo fmt --all -- --check
 

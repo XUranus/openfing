@@ -1,0 +1,26 @@
+services:
+  openfing-hub:
+    image: ghcr.io/xuranus/openfing-hub:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.hub
+    container_name: openfing-hub
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./openfing-hub-data:/var/lib/openfing-hub
+    environment:
+      OPENFING_HUB_CONFIG_DIR: /var/lib/openfing-hub
+      OPENFING_HUB_BIND: 0.0.0.0
+      OPENFING_HUB_PORT: "8787"
+      # Generate a long random admin token on first start and read it from:
+      #   ./openfing-hub-data/hub.json
+      # or set it explicitly (recommended):
+      # OPENFING_HUB_ADMIN_TOKEN: change-me-to-a-long-random-token
+      # TLS (optional; recommended when exposed beyond a trusted network):
+      # OPENFING_HUB_TLS_CERT: /var/lib/openfing-hub/cert.pem
+      # OPENFING_HUB_TLS_KEY: /var/lib/openfing-hub/key.pem
+      # Webhook alerts (new events, agent online/offline):
+      # OPENFING_HUB_WEBHOOK_URL: https://hooks.example.com/openfing
+      # OPENFING_HUB_OFFLINE_AFTER_SECS: "120"
